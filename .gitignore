@@ -1,1 +1,5 @@
 *.pyc
+*.pkl
+*.fgb
+precomputed_shadows/
+cache/

@@ -1,46 +1,65 @@
 import numpy as np
 import geopandas as gpd
-from shapely.geometry import Polygon
-from shapely import polygons as shapely_polygons, unary_union
- 
-from config import LAT
- 
+import shapely
+
+from spatiotemporal_climate_model.shadow_map.config import LAT
+
 _LAT_RAD = np.radians(LAT)
 _M_PER_DEG_LON = 111320 * np.cos(_LAT_RAD)
 _M_PER_DEG_LAT = 110540
 
-def _project_shadow_vectorized(coords, height, ox, oy):
+
+def _project_shadows_vectorized(geoms, heights, ox, oy):
     """
-    Build shadow polygon for one building using fully vectorized numpy ops.
-    coords : (n, 2) array of exterior ring vertices (closing vertex dropped)
-    ox, oy : offset per metre of height, already in degrees
-    Returns a Shapely Polygon.
+    Build one shadow polygon per input polygon, vectorized over *all* features.
+
+    The shadow of an extruded footprint is the union of
+      - the footprint,
+      - the footprint translated by (ox, oy) * height,
+      - one parallelogram per footprint edge sweeping from the edge to its
+        translated copy.
+
+    geoms   : array-like of shapely Polygons (only the exterior ring is used)
+    heights : (n,) array of feature heights in metres
+    ox, oy  : offset per metre of height, already in degrees
+    Returns an object ndarray of n shapely geometries.
     """
-    offset = np.array([ox * height, oy * height])
-    shifted = coords + offset
+    n = len(geoms)
+    rings = shapely.get_exterior_ring(geoms)
+    # Closed rings: the last vertex repeats the first, so consecutive vertex
+    # pairs within the same ring are exactly the polygon edges.
+    coords, ring_idx = shapely.get_coordinates(rings, return_index=True)
 
-    n = len(coords)
-    i = np.arange(n)
-    j = (i + 1) % n
+    offsets = np.column_stack([heights * ox, heights * oy])   # (n, 2)
+    shifted = coords + offsets[ring_idx]
 
-    # Each quad: 4 corners × n quads × 2 coords → shape (n, 4, 2)
-    quads_coords = np.stack([
-        coords[i],    # v_i
-        coords[j],    # v_i+1
-        shifted[j],   # shifted v_i+1
-        shifted[i],   # shifted v_i
-    ], axis=1)        # (n, 4, 2)
+    footprints = shapely.polygons(shapely.linearrings(coords, indices=ring_idx))
+    shifted_footprints = shapely.polygons(shapely.linearrings(shifted, indices=ring_idx))
 
-    # Build all n quads in one call - no Python loop
-    quads = shapely_polygons(quads_coords)
+    is_edge = ring_idx[:-1] == ring_idx[1:]
+    p0 = coords[:-1][is_edge]
+    p1 = coords[1:][is_edge]
+    quad_owner = ring_idx[:-1][is_edge]
+    quad_offset = offsets[quad_owner]
+    quads = shapely.polygons(np.stack([p0, p1, p1 + quad_offset, p0 + quad_offset], axis=1))   # (m, 4, 2)
 
-    shadow = unary_union([Polygon(coords), Polygon(shifted), *quads])
-    return shadow
+    # Group all parts by owning feature and union each group.
+    parts = np.concatenate([footprints, shifted_footprints, quads])
+    owner = np.concatenate([np.arange(n), np.arange(n), quad_owner])
+    order = np.argsort(owner, kind="stable")
+    parts = parts[order]
+    bounds = np.searchsorted(owner[order], np.arange(n + 1))
+
+    result = np.empty(n, dtype=object)
+    for k in range(n):
+        result[k] = shapely.union_all(parts[bounds[k]:bounds[k + 1]])
+    return result
+
 
 def calculate_shadow(features: gpd.GeoDataFrame, az_deg: float, alt_deg: float, id_col: str) -> gpd.GeoDataFrame:
     """
     Project shadows for every feature in features for a given sun position.
- 
+
     Parameters:
         features: GeoDataFrame with columns [id_col, "height", "geometry"].
                   Works identically for buildings or trees.
@@ -48,35 +67,35 @@ def calculate_shadow(features: gpd.GeoDataFrame, az_deg: float, alt_deg: float, 
         id_col: name of the identifier column to dissolve shadow pieces by
                 (a feature may be split across multiple polygon parts that
                 must be reunited into a single shadow).
- 
+
     Returns a GeoDataFrame with columns [id_col, "height", "geometry"],
     one dissolved shadow polygon per feature.
     """
     if features.empty:
         return gpd.GeoDataFrame(columns=[id_col, "height", "geometry"], geometry="geometry", crs=features.crs)
- 
+
     scale = 1.0 / np.tan(np.radians(alt_deg))
     dx_per_m = -np.sin(np.radians(az_deg)) * scale / _M_PER_DEG_LON
     dy_per_m = -np.cos(np.radians(az_deg)) * scale / _M_PER_DEG_LAT
- 
-    rows = []
-    for row in features.itertuples():
-        shadow = _project_shadow_vectorized(
-            np.array(row.geometry.exterior.coords[:-1]),
-            row.height,
-            dx_per_m,
-            dy_per_m,
-        )
-        rows.append({id_col: getattr(row, id_col), "height": row.height, "geometry": shadow})
- 
-    shadows = gpd.GeoDataFrame(rows, crs=features.crs)
+
+    heights = features["height"].to_numpy()
+    shadow_geoms = _project_shadows_vectorized(
+        features.geometry.to_numpy(),
+        heights.astype(float),
+        dx_per_m,
+        dy_per_m,
+    )
+
+    shadows = gpd.GeoDataFrame(
+        {id_col: features[id_col].to_numpy(), "height": heights, "geometry": shadow_geoms},
+        crs=features.crs,
+    )
     return _dissolve_by_id(shadows, id_col)
- 
- 
+
+
 def _dissolve_by_id(shadows: gpd.GeoDataFrame, id_col: str) -> gpd.GeoDataFrame:
     """Merge shadow pieces that belong to the same feature id into one polygon."""
     gdf = shadows.dissolve(by=id_col, aggfunc={"height": "first"})
     gdf.index.name = "building_id"
     gdf = gdf.reset_index()
     return gdf
-

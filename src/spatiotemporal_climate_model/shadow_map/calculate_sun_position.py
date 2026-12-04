@@ -4,8 +4,8 @@ from collections import defaultdict
 
 import math
 import pickle
- 
-from config import LAT, LON, YEAR, ALT_MIN, SUN_POSITION_GRID_PATH
+
+from spatiotemporal_climate_model.shadow_map.config import LAT, LON, YEAR, ALT_MIN, SUN_POSITION_GRID_PATH
 
 def get_sun_position(dt: datetime, lon: float, lat: float) -> tuple[float, float]:
     """Return (altitude_deg, azimuth_deg) for a given time and location."""
@@ -27,7 +27,7 @@ def calculate_min_max_range(sun_position_table):
 
     print("\nRanges (above-horizon only)")
     print(f"\tAzimuth: {az_min:.4f}°  →  {az_max:.4f}°  (span {az_max - az_min:.2f}°)")
-    print(f"\tAltitude: {alt_min:.4f}°  →  {alt_max:.4f}°  (span {alt_max - alt_min:.2f}°)")   
+    print(f"\tAltitude: {alt_min:.4f}°  →  {alt_max:.4f}°  (span {alt_max - alt_min:.2f}°)")
 
 def sample_year_positions(lat: float, lon: float, year: int, step_minutes: int = 1):
     """Sun position at every `step_minutes` interval over one year, above ALT_MIN."""
@@ -45,7 +45,7 @@ def sample_year_positions(lat: float, lon: float, year: int, step_minutes: int =
         # Only saving for sun above horizon
         if alt >= ALT_MIN:
             sun_position_table[current.strftime(("%Y-%m-%d %H:%M"))] = (round(az, 4), round(alt, 4))
-        
+
         current += step
 
     total_minutes = 365*24*60

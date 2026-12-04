@@ -1,7 +1,7 @@
 import math
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
- 
+
 import geopandas as gpd
 import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
@@ -38,7 +38,7 @@ def compute_day_positions(start, end, step_minutes):
 
         if alt >= ALT_MIN:
             file_path = SHADOW_DIR / f"shadow_az_{az_key}_alt_{alt_key}.parquet"
-            
+
             if not file_path.exists():
                 print(f"  [MISSING] {current.strftime('%H:%M')} → az={az_key} alt={alt_key}")
             else:
@@ -50,7 +50,7 @@ def compute_day_positions(start, end, step_minutes):
                     "alt_key": alt_key,
                     "parquet": file_path,
                 })
-        
+
         current += step
     return positions
 
@@ -67,7 +67,7 @@ def create_shadow_slide(buildings, positions, file_path, interval_ms=0, figsize=
         else:
             missing.append(key)
             cache[key] = None
-    
+
     loaded = sum(1 for v in cache.values() if v is not None)
     print(f"Loaded: {loaded} shadow maps")
     if missing:
@@ -125,22 +125,22 @@ def create_shadow_slide(buildings, positions, file_path, interval_ms=0, figsize=
         p   = positions[frame_idx]
         key = p["time"]
         gdf = cache.get(key)
- 
+
         # Remove previous shadow layer
         if shadow_collection[0] is not None:
             shadow_collection[0].remove()
             shadow_collection[0] = None
- 
+
         if gdf is not None and not gdf.empty:
             gdf.plot(ax=ax, color="#4A4A4A", alpha=0.45, zorder=1)
             shadow_collection[0] = ax.collections[-1]
- 
+
         time_text.set_text(f"Time: {p['time']}")
         sun_text.set_text(f"az = {p['az_key']}° | alt = {p['alt_key']}°")
- 
+
         fig.canvas.draw_idle()
 
-   
+
     def update(frame_idx):
         draw_frame(frame_idx)
         return []
@@ -160,5 +160,3 @@ def create_shadow_slide(buildings, positions, file_path, interval_ms=0, figsize=
     else:
         anim.save(file_path, writer="ffmpeg", fps=1000 // interval_ms)
     print("Saved animation")
-
- 

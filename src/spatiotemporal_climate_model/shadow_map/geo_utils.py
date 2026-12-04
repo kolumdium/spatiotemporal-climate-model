@@ -1,5 +1,5 @@
 import geopandas as gpd
-from config import LOCAL_METRIC_CRS, SOURCE_CRS
+from spatiotemporal_climate_model.shadow_map.config import LOCAL_METRIC_CRS, SOURCE_CRS
 
 def reproject_geoms(geoms, source_crs=SOURCE_CRS, target_crs=LOCAL_METRIC_CRS):
     """Reproject a list/iterable of shapely geometries. Returns a list."""

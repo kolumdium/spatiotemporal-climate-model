@@ -16,7 +16,7 @@ Output schema: tree_id, height, geometry (EPSG:4326), one polygon per tree.
 """
 import geopandas as gpd
 
-from config import TREES_PATH, SOURCE_CRS, LOCAL_METRIC_CRS, ORIGINAL_TREES_PATH
+from spatiotemporal_climate_model.shadow_map.config import TREES_PATH, SOURCE_CRS, LOCAL_METRIC_CRS, ORIGINAL_TREES_PATH
 
 
 def build_trees_dataset(original_tree_path: str = ORIGINAL_TREES_PATH, output_path=TREES_PATH):
