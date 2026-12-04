@@ -19,6 +19,7 @@ dependencies = [
     "pyogrio>=0.13.0",
     "pytest>=9.2.0",
     "pythermalcomfort>=4.8.1",
+    "scikit-learn>=1.9.1",
     "shapely>=2.2.0",
     "suncalc>=0.1.3",
     "thermofeel>=2.3.0",
