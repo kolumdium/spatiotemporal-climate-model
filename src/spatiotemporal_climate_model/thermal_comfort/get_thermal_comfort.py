@@ -1,4 +1,4 @@
-from thermal_comfort import ThermalComfort
+from spatiotemporal_climate_model.thermal_comfort.thermal_comfort import ThermalComfort
 from typing import Union, Optional
 
 import numpy as np
@@ -27,8 +27,18 @@ def get_thermal_comfort(
         or keys with None values if wbgt is None.
     '''
 
+    if wbgt is None:
+        raise ValueError("wbgt is None")
+
     tc = ThermalComfort(ta, rh, ws, wbgt, is_tg, height)
+    if tc.utci is None:
+        raise ValueError("tc.utci is None")
+
+    if tc.category is None:
+        raise ValueError("tc.category is None")
+
+
     return {
         "utci": float(tc.utci) if np.isscalar(tc.utci) else tc.utci.tolist(),
-        "stress_category": tc.category if np.isscalar(tc.category) else tc.category.tolist(),
+        "stress_category": tc.category if np.isscalar(tc.category) else tc.category,
     }

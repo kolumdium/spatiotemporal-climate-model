@@ -9,7 +9,7 @@ import math
 
 class ThermalComfort():
     def __init__(
-            self, 
+            self,
             ta: Union[float, np.ndarray],               # Air Temperature            [°C]
             rh: Union[float, np.ndarray],               # Relative Humidity          [%]
             ws: Union[float, np.ndarray],               # Wind Speed                 [m/s]
@@ -26,10 +26,10 @@ class ThermalComfort():
         self.ws_10m = self.convert_wind_speed_to_10m()
         self.is_tg = is_tg
 
-        self.tg = None
-        self.mrt = None
-        self.utci = None
-        self.category = None
+        self.tg: Union[float, np.ndarray] | None = None
+        self.mrt: Union[float, np.ndarray] | None = None
+        self.utci: Union[float, np.ndarray] | None = None
+        self.category: str | list[str] | None = None
 
         # When self.wbgt is the Globe Temperature (Tg)
         if is_tg:
@@ -39,17 +39,17 @@ class ThermalComfort():
         elif wbgt is None:
             self.wbgt = self.calculate_wbgt_simple_thermofeel()
             self.tg = self.wbgt     # Experimental
- 
+
         else:
             # Check if wbgt contains nan values
             nan_mask = np.isnan(self.wbgt)
-            
+
             # Estimate WBGT for nan values and include them in self.wbgt
             if nan_mask.any():
                 estimated_wbgt = self.calculate_wbgt_simple_thermofeel()
                 self.wbgt = np.where(nan_mask, estimated_wbgt, self.wbgt)
                 self.tg = self.wbgt
-            
+
             # Calculate Tg from WBGT
             else:
                 self.calculate_tg_from_wbgt()
@@ -62,7 +62,7 @@ class ThermalComfort():
     def calculate_wbgt_simple_thermofeel(self):
         '''
         Calculate simple Wet Bulb Globe Temperature (WBGT) with thermofeel library.
-        
+
         Parameters:
             ta: Air temperature [K]
             rh: Relative humidity [%]
@@ -84,11 +84,11 @@ class ThermalComfort():
                             5 < rh < 99 | -20 < ta < 50
 
                         Minard (1961): Tg = (WBGT - 0.7Tw - 0.1Ta) / 0.2
-            
+
         Parameters:
             ta: Air temperature [°C]
             wbgt: Wet Bulb Globe Temperature [°C]
-            
+
         Returns:
             Globe Temperature (tg) [°C]
         '''
@@ -98,14 +98,14 @@ class ThermalComfort():
         # physical conditions: (self.ta < 20) & (tg > self.ta)
         self.tg = np.where((self.ta < 20) & (tg > self.ta), self.wbgt, tg)
         return self.tg
-    
+
 
     def calculate_mrt_from_globe_temperature(self, d=0.15, emissivity=0.95, standard='Mixed Convection'):
         '''
-        Calculate Mean Radiant Temperature from Globe Temperature (Tg) using pythermalcomfort library. 
-            Reference:  ISO 7726 MRT 
+        Calculate Mean Radiant Temperature from Globe Temperature (Tg) using pythermalcomfort library.
+            Reference:  ISO 7726 MRT
                         Thorsson et al. (2007) Different methods for estimating the mean radiant temperature in an outdoor urban setting.
-                            . Variables at the height Tg was measured 
+                            . Variables at the height Tg was measured
 
         Parameters:
             ta: Air temperature [°C]
@@ -117,7 +117,7 @@ class ThermalComfort():
         '''
         self.mrt = mean_radiant_tmp(self.tg, self.ta, self.ws, d, emissivity, standard)
         return self.mrt
-    
+
 
 # -------------------- UTCI Calculation --------------------
     def calculate_utci_pythermalcomfort(self):
@@ -125,7 +125,7 @@ class ThermalComfort():
         Calculate UTCI with pythermalcomfort.
             Reference:  Bröde, Peter, et al. "Deriving the operational procedure for the Universal Thermal Climate Index (UTCI)."
                         International journal of biometeorology 56.3 (2012): 481-494.
-        
+
         Parameters:
             ta: Air temperature [°C]
             wbgt: Wet Bulb Globe Temperature [°C]
@@ -135,6 +135,9 @@ class ThermalComfort():
         Returns:
             UTCI [°C] and Stress Category
         '''
+
+        if self.mrt is None:
+            raise ValueError("mrt is None")
 
         utci_index = utci(
             tdb = self.ta,                       # Dry bulb air temperature: Celsius
@@ -168,4 +171,3 @@ class ThermalComfort():
             return ws_10m
         else:
             return self.ws
-    
