@@ -95,12 +95,10 @@ The proper way to run things in this repository is through `task`. All workflows
 
 **Shadow Model data preparation** (see Section 3.3.1)
 
-| Command               | Description                                                       |
-| --------------------- | ----------------------------------------------------------------- |
-| `task preprocess`     | Preprocess raw buildings and trees into `data/buildings_geometry.fgb` and `data/trees_geometry.fgb` |
-| `task data:merge`     | (Optional) Build the archival merged buildings and trees dataset  |
-| `task data:sun-grid`  | Precompute the sun-position grid (`data/grid_sun_pos.pkl`)        |
-| `task data:shadows`   | Precompute building shadow maps for every sun-position grid cell  |
+| Command                   | Description                                                      |
+| ------------------------- | ---------------------------------------------------------------- |
+| `task preprocess`         | Preprocess raw buildings and trees                               |
+| `task preprocess:shadows` | Precompute building shadow maps for every sun-position grid cell |
 
 ### 2.6 Additional steps
 
@@ -187,108 +185,12 @@ year) rather than on every request.
 # a. Preprocess raw sources into data/
 task preprocess       # data/*_original.fgb -> data/buildings_geometry.fgb and data/trees_geometry.fgb
 
-# b. (Optional) Build the archival combined dataset. This is not used by
-#    the live request path; it is a convenience artifact for offline
-#    analysis.
-task data:merge       # -> data/merged_buildings_and_trees.fgb
-
-# c. Precompute the sun-position grid for the reference year (see Section
-#    3.5.1 for the rationale).
-task data:sun-grid
-# -> data/grid_sun_pos.pkl
-# For Magdeburg, 2026, this reduces 525,600 sampled minutes to 9,553
-# distinct (azimuth, altitude) grid cells, which is the number of shadow
-# maps step (d) computes.
-
-# d. Precompute building shadow maps for every (azimuth, altitude) pair in
+# b. Precompute building shadow maps for every (azimuth, altitude) pair in
 #    the grid produced above.
-task data:shadows
+task preprocess:shadows
 # -> precomputed_shadows/shadow_az_{az}_alt_{alt}.parquet, one file per
 #    grid cell.
 ```
-
-#### 3.3.2 Runtime usage — entry points
-
-Once `data/` and `precomputed_shadows/` are populated, the following are
-the primary entry points for day-to-day use.
-
-**Retrieving shadow coverage for an area at a given sun position:**
-
-```python
-from spatiotemporal_climate_model.shadow_map.shadow_class import ShadowMap
-from spatiotemporal_climate_model.shadow_map.calculate_sun_position import (
-    get_sun_position,
-    round_sun_position,
-)
-from datetime import datetime, timezone
-
-shadow_map = ShadowMap()
-
-dt = datetime(2026, 6, 21, 15, 0, tzinfo=timezone.utc)
-lon, lat = 11.6456, 52.1390
-altitude, azimuth = get_sun_position(dt, lon, lat)
-alt_key, az_key = round_sun_position(altitude, azimuth)
-
-# bbox = (minx, miny, maxx, maxy), in longitude/latitude degrees
-bbox = (11.640, 52.135, 11.650, 52.145)
-
-union = shadow_map.get_shadow_union_metric(az_key, alt_key, bbox, buildings_only=True)
-# Returns a single shapely geometry (in EPSG:25832) representing all shadow
-# coverage within the given bbox at the given sun position, or None if
-# there is no coverage. Set buildings_only=False to include tree shadows.
-```
-
-**Computing the shadow ratio of a specific line (e.g., one street edge):**
-
-```python
-ratio = shadow_map.shadow_ratio(edge_geom_metric, union)
-# Returns a float in [0, 1]: the fraction of edge_geom_metric's length that
-# is shaded. edge_geom_metric must be in the same metric CRS as `union`
-# (EPSG:25832); see geo_utils.reproject_geoms / reproject_gdf.
-```
-
-**Computing the shadow ratio of an entire walking or driving route:**
-
-```python
-from spatiotemporal_climate_model.shadow_map.compute_shadow_ratio import (
-    compute_static_shadow,
-    compute_dynamic_shadow,
-)
-
-start = {"lat": 52.1390, "lon": 11.6456}
-end = {"lat": 52.1410, "lon": 11.6480}
-query_dt = datetime(2026, 6, 21, 15, 0, tzinfo=timezone.utc)
-
-# A single sun position for the entire route. Appropriate for short trips.
-result = compute_static_shadow(start, end, query_dt, network_type="walk")
-
-# Sun position re-evaluated per edge, at that edge's own estimated arrival
-# time. More accurate for longer trips; the shadow is only recomputed when
-# the sun's (azimuth, altitude) grid cell changes between edges.
-result = compute_dynamic_shadow(start, end, query_dt, network_type="walk")
-
-# Both functions return the same structure:
-# {
-#     "total_length_m": float,
-#     "overall_shadow_ratio": float,   # length-weighted average, in [0, 1]
-#     "edges": [
-#         {
-#             "length_m": float,
-#             "shadow_ratio": float,
-#             "altitude_deg": float,
-#             "azimuth_deg": float,
-#             "eval_datetime": str,
-#         },
-#         ...
-#     ],
-# }
-```
-
-**Visualizing precomputed shadows over the course of a day** (for
-demonstration and quality assurance; not part of the request-serving path):
-see `create_shadow_slide_visualization.py`, which reads directly from
-`precomputed_shadows/` and renders an animated GIF. Example outputs are in
-`shadow_map/plot_examples/`.
 
 #### 3.3.3 Tests
 
@@ -418,28 +320,6 @@ This module is currently independent of the Shadow Model.
 No separate installation is required; the module is installed with the
 package (see Section 2). Its dependencies (`pythermalcomfort`, `thermofeel`,
 `numpy`) are declared in `pyproject.toml` and locked in `uv.lock`.
-
-### 4.4 Usage
-
-```python
-from spatiotemporal_climate_model.thermal_comfort.get_thermal_comfort import (
-    get_thermal_comfort,
-)
-
-result = get_thermal_comfort(
-    ta=28.0,  # air temperature, degrees Celsius
-    rh=55.0,  # relative humidity, percent
-    ws=3.0,  # wind speed, m/s
-    wbgt=None,  # wet-bulb globe or globe temperature, °C; None estimates it from ta/rh
-    height=3.5,  # measurement height of the inputs, m
-)
-# Returns {"utci": <float, °C>, "stress_category": <str>}
-```
-
-The underlying `ThermalComfort` class, in `thermal_comfort.py`, provides
-direct access to intermediate values (mean radiant temperature, globe
-temperature, etc.) for cases requiring more than the simplified dictionary
-returned by `get_thermal_comfort()`.
 
 ---
 

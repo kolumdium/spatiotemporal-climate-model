@@ -27,18 +27,10 @@ tasks:
     cmds:
       - uv run python -m spatiotemporal_climate_model.shadow_map.preprocess_buildings
       - uv run python -m spatiotemporal_climate_model.shadow_map.preprocess_trees
-
-  data:merge:
-    desc: (Optional) Build the archival merged buildings and trees dataset
-    cmds:
       - uv run python -m spatiotemporal_climate_model.shadow_map.merge_buildings_and_trees
-
-  data:sun-grid:
-    desc: Precompute the sun-position grid (data/grid_sun_pos.pkl)
-    cmds:
       - uv run python -c "from spatiotemporal_climate_model.shadow_map.calculate_sun_position import build_sun_position_grid; build_sun_position_grid()"
 
-  data:shadows:
+  preprocess:shadows:
     desc: Precompute building shadow maps for every sun-position grid cell
     cmds:
       - uv run python -m spatiotemporal_climate_model.shadow_map.precompute_shadows
