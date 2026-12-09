@@ -1,0 +1,59 @@
+version: "3"
+
+tasks:
+  install:
+    desc: Sync the virtual environment and install the prek hooks
+    cmds:
+      - uv sync --all-groups
+      - uv run prek install
+
+  check:
+    desc: Run code quality tools
+    cmds:
+      - uv lock --check
+      - uv run prek run -a --show-diff-on-failure
+      - uv run deptry src
+  type-check:
+    desc: Run static type checking
+    cmds:
+      - uv run basedpyright
+
+  test:
+    desc: Test the code with pytest
+    cmds:
+      - uv run python -m pytest --cov --cov-config=pyproject.toml --cov-report term --cov-report xml:coverage.xml
+  preprocess:
+    desc: Preprocess raw buildings and trees into data/buildings_geometry.fgb and data/trees_geometry.fgb
+    cmds:
+      - uv run python -m spatiotemporal_climate_model.shadow_map.preprocess_buildings
+      - uv run python -m spatiotemporal_climate_model.shadow_map.preprocess_trees
+
+  data:merge:
+    desc: (Optional) Build the archival merged buildings and trees dataset
+    cmds:
+      - uv run python -m spatiotemporal_climate_model.shadow_map.merge_buildings_and_trees
+
+  data:sun-grid:
+    desc: Precompute the sun-position grid (data/grid_sun_pos.pkl)
+    cmds:
+      - uv run python -c "from spatiotemporal_climate_model.shadow_map.calculate_sun_position import build_sun_position_grid; build_sun_position_grid()"
+
+  data:shadows:
+    desc: Precompute building shadow maps for every sun-position grid cell
+    cmds:
+      - uv run python -m spatiotemporal_climate_model.shadow_map.precompute_shadows
+
+  docs:
+    desc: Build the documentation
+    cmds:
+      - uv run mkdocs build -d public --strict --verbose
+
+  docs-serve:
+    desc: Build and serve the documentation
+    cmds:
+      - uv run mkdocs serve
+
+  default:
+    desc: Display help information
+    cmds:
+      - task --list

@@ -14,12 +14,22 @@ buildings.
 
 Output schema: tree_id, height, geometry (EPSG:4326), one polygon per tree.
 """
+
+from pathlib import Path
+
 import geopandas as gpd
 
-from spatiotemporal_climate_model.shadow_map.config import TREES_PATH, SOURCE_CRS, LOCAL_METRIC_CRS, ORIGINAL_TREES_PATH
+from spatiotemporal_climate_model.shadow_map.config import (
+    LOCAL_METRIC_CRS,
+    ORIGINAL_TREES_PATH,
+    SOURCE_CRS,
+    TREES_PATH,
+)
 
 
-def build_trees_dataset(original_tree_path: str = ORIGINAL_TREES_PATH, output_path=TREES_PATH):
+def build_trees_dataset(
+    original_tree_path: str | Path = ORIGINAL_TREES_PATH, output_path=TREES_PATH
+):
     trees = gpd.read_file(original_tree_path)
     trees = trees.rename(columns={"Baumhoehe": "height", "baumnummer": "tree_id"})
 
@@ -28,11 +38,13 @@ def build_trees_dataset(original_tree_path: str = ORIGINAL_TREES_PATH, output_pa
 
     # Approximate canopy as a circle around the trunk point
     crown_radius_m = trees["Kronendurchmesser"] / 2
-    trees = gpd.GeoDataFrame(trees, geometry=trees["geometry"].buffer(crown_radius_m), crs=LOCAL_METRIC_CRS)
+    trees = gpd.GeoDataFrame(
+        trees, geometry=trees["geometry"].buffer(crown_radius_m), crs=LOCAL_METRIC_CRS
+    )
 
     # Check invalid geometry
     invalid = trees.geometry.apply(lambda g: g is None or g.is_empty)
-    if invalid.any():
+    if bool(invalid.any()):
         trees = trees[~invalid]
 
     trees = trees.to_crs(SOURCE_CRS)

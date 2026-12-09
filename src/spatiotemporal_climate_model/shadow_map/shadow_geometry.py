@@ -1,5 +1,5 @@
-import numpy as np
 import geopandas as gpd
+import numpy as np
 import shapely
 
 from spatiotemporal_climate_model.shadow_map.config import LAT
@@ -30,21 +30,29 @@ def _project_shadows_vectorized(geoms, heights, ox, oy):
     # pairs within the same ring are exactly the polygon edges.
     coords, ring_idx = shapely.get_coordinates(rings, return_index=True)
 
-    offsets = np.column_stack([heights * ox, heights * oy])   # (n, 2)
+    offsets = np.column_stack([heights * ox, heights * oy])  # (n, 2)
     shifted = coords + offsets[ring_idx]
 
     footprints = shapely.polygons(shapely.linearrings(coords, indices=ring_idx))
-    shifted_footprints = shapely.polygons(shapely.linearrings(shifted, indices=ring_idx))
+    shifted_footprints = shapely.polygons(
+        shapely.linearrings(shifted, indices=ring_idx)
+    )
 
     is_edge = ring_idx[:-1] == ring_idx[1:]
     p0 = coords[:-1][is_edge]
     p1 = coords[1:][is_edge]
     quad_owner = ring_idx[:-1][is_edge]
     quad_offset = offsets[quad_owner]
-    quads = shapely.polygons(np.stack([p0, p1, p1 + quad_offset, p0 + quad_offset], axis=1))   # (m, 4, 2)
+    quads = shapely.polygons(
+        np.stack([p0, p1, p1 + quad_offset, p0 + quad_offset], axis=1)
+    )  # (m, 4, 2)
 
     # Group all parts by owning feature and union each group.
-    parts = np.concatenate([footprints, shifted_footprints, quads])
+    parts = np.concatenate([
+        np.asarray(footprints),
+        np.asarray(shifted_footprints),
+        np.asarray(quads),
+    ])
     owner = np.concatenate([np.arange(n), np.arange(n), quad_owner])
     order = np.argsort(owner, kind="stable")
     parts = parts[order]
@@ -52,11 +60,13 @@ def _project_shadows_vectorized(geoms, heights, ox, oy):
 
     result = np.empty(n, dtype=object)
     for k in range(n):
-        result[k] = shapely.union_all(parts[bounds[k]:bounds[k + 1]])
+        result[k] = shapely.union_all(parts[bounds[k] : bounds[k + 1]])
     return result
 
 
-def calculate_shadow(features: gpd.GeoDataFrame, az_deg: float, alt_deg: float, id_col: str) -> gpd.GeoDataFrame:
+def calculate_shadow(
+    features: gpd.GeoDataFrame, az_deg: float, alt_deg: float, id_col: str
+) -> gpd.GeoDataFrame:
     """
     Project shadows for every feature in features for a given sun position.
 
@@ -72,7 +82,11 @@ def calculate_shadow(features: gpd.GeoDataFrame, az_deg: float, alt_deg: float, 
     one dissolved shadow polygon per feature.
     """
     if features.empty:
-        return gpd.GeoDataFrame(columns=[id_col, "height", "geometry"], geometry="geometry", crs=features.crs)
+        return gpd.GeoDataFrame(
+            columns=[id_col, "height", "geometry"],
+            geometry="geometry",
+            crs=features.crs,
+        )
 
     scale = 1.0 / np.tan(np.radians(alt_deg))
     dx_per_m = -np.sin(np.radians(az_deg)) * scale / _M_PER_DEG_LON
@@ -87,7 +101,11 @@ def calculate_shadow(features: gpd.GeoDataFrame, az_deg: float, alt_deg: float, 
     )
 
     shadows = gpd.GeoDataFrame(
-        {id_col: features[id_col].to_numpy(), "height": heights, "geometry": shadow_geoms},
+        {
+            id_col: features[id_col].to_numpy(),
+            "height": heights,
+            "geometry": shadow_geoms,
+        },
         crs=features.crs,
     )
     return _dissolve_by_id(shadows, id_col)
@@ -97,5 +115,4 @@ def _dissolve_by_id(shadows: gpd.GeoDataFrame, id_col: str) -> gpd.GeoDataFrame:
     """Merge shadow pieces that belong to the same feature id into one polygon."""
     gdf = shadows.dissolve(by=id_col, aggfunc={"height": "first"})
     gdf.index.name = "building_id"
-    gdf = gdf.reset_index()
-    return gdf
+    return gpd.GeoDataFrame(gdf.reset_index())

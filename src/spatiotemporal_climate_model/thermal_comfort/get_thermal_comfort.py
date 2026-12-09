@@ -1,17 +1,17 @@
-from spatiotemporal_climate_model.thermal_comfort.thermal_comfort import ThermalComfort
-from typing import Union, Optional
-
 import numpy as np
 
+from spatiotemporal_climate_model.thermal_comfort.thermal_comfort import ThermalComfort
+
+
 def get_thermal_comfort(
-        ta: Union[float, np.ndarray],
-        rh: Union[float, np.ndarray],
-        ws: Union[float, np.ndarray],
-        wbgt: Optional[Union[float, np.ndarray]] = None,
-        is_tg: bool = False,
-        height: float = 3.5,
-    ) -> dict:
-    '''
+    ta: float | np.ndarray,
+    rh: float | np.ndarray,
+    ws: float | np.ndarray,
+    wbgt: float | np.ndarray | None = None,
+    is_tg: bool = False,
+    height: float = 3.5,
+) -> dict:
+    """
     GET UTCI and stress category results for given metereological inputs.
 
     Parameters:
@@ -25,7 +25,7 @@ def get_thermal_comfort(
     Returns:
         dict with keys "utci" (float, ndarray) and "stress_category" (str, ndarray),
         or keys with None values if wbgt is None.
-    '''
+    """
 
     if wbgt is None:
         raise ValueError("wbgt is None")
@@ -37,8 +37,7 @@ def get_thermal_comfort(
     if tc.category is None:
         raise ValueError("tc.category is None")
 
-
     return {
         "utci": float(tc.utci) if np.isscalar(tc.utci) else tc.utci.tolist(),
-        "stress_category": tc.category if np.isscalar(tc.category) else tc.category,
+        "stress_category": tc.category,
     }

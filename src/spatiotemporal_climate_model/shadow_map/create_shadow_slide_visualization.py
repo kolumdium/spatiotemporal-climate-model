@@ -1,24 +1,26 @@
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 from pathlib import Path
 
 import geopandas as gpd
-import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
+import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation
+from matplotlib.collections import Collection
 from suncalc import get_position
-from zoneinfo import ZoneInfo
 
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
-LAT           = 52.13896498167249
-LON           = 11.645601397328756
-SHADOW_DIR    = Path("./precomputed_shadows")
-ALT_MIN       = 2
+LAT = 52.13896498167249
+LON = 11.645601397328756
+SHADOW_DIR = Path("./precomputed_shadows")
+ALT_MIN = 2
+
 
 def deg(radians: float) -> float:
     return math.degrees(radians)
+
 
 def compute_day_positions(start, end, step_minutes):
     step = timedelta(minutes=step_minutes)
@@ -40,13 +42,15 @@ def compute_day_positions(start, end, step_minutes):
             file_path = SHADOW_DIR / f"shadow_az_{az_key}_alt_{alt_key}.parquet"
 
             if not file_path.exists():
-                print(f"  [MISSING] {current.strftime('%H:%M')} → az={az_key} alt={alt_key}")
+                print(
+                    f"  [MISSING] {current.strftime('%H:%M')} → az={az_key} alt={alt_key}"
+                )
             else:
                 positions.append({
-                    "time"   : current.strftime("%Y-%m-%d %H:%M"),
-                    "az_raw" : round(az,  2),
+                    "time": current.strftime("%Y-%m-%d %H:%M"),
+                    "az_raw": round(az, 2),
                     "alt_raw": round(alt, 2),
-                    "az_key" : az_key,
+                    "az_key": az_key,
                     "alt_key": alt_key,
                     "parquet": file_path,
                 })
@@ -55,7 +59,9 @@ def compute_day_positions(start, end, step_minutes):
     return positions
 
 
-def create_shadow_slide(buildings, positions, file_path, interval_ms=0, figsize=(12,10)):
+def create_shadow_slide(
+    buildings, positions, file_path, interval_ms=0, figsize=(12, 10)
+):
     print("Pre loading shadow maps")
     cache: dict[str, gpd.GeoDataFrame | None] = {}
     missing = []
@@ -74,12 +80,12 @@ def create_shadow_slide(buildings, positions, file_path, interval_ms=0, figsize=
         print(f"Missing: {len(missing)}")
 
     bounds = buildings.total_bounds
-    pad = (bounds[2] - bounds[0])*0.1   # %10 padding
-    xlim      = (bounds[0] - pad, bounds[2] + pad)
-    ylim      = (bounds[1] - pad, bounds[3] + pad)
+    pad = (bounds[2] - bounds[0]) * 0.1  # %10 padding
+    xlim = (bounds[0] - pad, bounds[2] + pad)
+    ylim = (bounds[1] - pad, bounds[3] + pad)
 
     fig = plt.figure(figsize=figsize, facecolor="#FFFFFF")
-    ax = fig.add_axes([0.0, 0.06, 1.0, 0.93])
+    ax = fig.add_axes((0.0, 0.06, 1.0, 0.93))
     ax.set_xlim(xlim)
     ax.set_ylim(ylim)
     ax.set_aspect("auto")
@@ -88,41 +94,57 @@ def create_shadow_slide(buildings, positions, file_path, interval_ms=0, figsize=
 
     buildings.plot(ax=ax, color="#4A90D9", edgecolor="#2C5F8A", linewidth=0.5, zorder=2)
 
-    shadow_collection = [None]
+    shadow_collection: list[Collection | None] = [None]
 
     # Info text
     fig.text(
-        0.5, 0.975, "Shadow Simulation - Magdeburg, June 30 2026", ha="center", va="top", fontsize=14, color="#222222",
+        0.5,
+        0.975,
+        "Shadow Simulation - Magdeburg, June 30 2026",
+        ha="center",
+        va="top",
+        fontsize=14,
+        color="#222222",
     )
     sun_text = ax.text(
-        0.01, 0.99, "", transform=ax.transAxes,
-        fontsize=11, va="top", ha="left", color="#333333",
-        bbox=dict(boxstyle="round,pad=0.35", facecolor="white", alpha=0.85),zorder=10,
+        0.01,
+        0.99,
+        "",
+        transform=ax.transAxes,
+        fontsize=11,
+        va="top",
+        ha="left",
+        color="#333333",
+        bbox={"boxstyle": "round,pad=0.35", "facecolor": "white", "alpha": 0.85},
+        zorder=10,
     )
 
     time_text = fig.text(
-        0.5, 0.055 if not file_path else 0.03,
+        0.5,
+        0.055 if not file_path else 0.03,
         "",
-        ha="center", va="center",
-        fontsize=15, color="#222222",
+        ha="center",
+        va="center",
+        fontsize=15,
+        color="#222222",
     )
 
     # Legend
     legend_handles = [
         mpatches.Patch(facecolor="#4A90D9", edgecolor="#2C5F8A", label="Buildings"),
-        mpatches.Patch(facecolor="#4A4A4A", alpha=0.45,           label="Shadows"),
+        mpatches.Patch(facecolor="#4A4A4A", alpha=0.45, label="Shadows"),
     ]
 
     ax.legend(
-            handles=legend_handles,
-            loc="lower right",
-            fontsize=10,
-            framealpha=0.85,
-        )
+        handles=legend_handles,
+        loc="lower right",
+        fontsize=10,
+        framealpha=0.85,
+    )
 
     def draw_frame(frame_idx: int) -> None:
         frame_idx = int(frame_idx)
-        p   = positions[frame_idx]
+        p = positions[frame_idx]
         key = p["time"]
         gdf = cache.get(key)
 
@@ -139,7 +161,6 @@ def create_shadow_slide(buildings, positions, file_path, interval_ms=0, figsize=
         sun_text.set_text(f"az = {p['az_key']}° | alt = {p['alt_key']}°")
 
         fig.canvas.draw_idle()
-
 
     def update(frame_idx):
         draw_frame(frame_idx)

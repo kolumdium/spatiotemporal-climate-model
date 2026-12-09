@@ -1,0 +1,23 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: 0.5.2-143-gb0ef9e6
+_src_path: git@gitlab.com:kolumdium/ceda-project-copier.git
+author: icsten
+automated_release: python-semantic-release
+ci_provider: github
+copyright_date: '2026'
+copyright_holder: kolumdium
+coverage: true
+deptry: true
+docs_system: mkdocs
+email: ''
+git_host: github
+git_host_domain: github.com
+namespace: kolumdium
+open_source_license: MIT License
+package_manager: uv
+pages_domain: github.io
+project_description: This project iniatilly develops a spatiotemporal framework that
+    provides environmental data to an urban digital twin (DT).
+project_name: spatiotemporal-climate-model
+project_slug: spatiotemporal_climate_model
+type_checker: basedpyright

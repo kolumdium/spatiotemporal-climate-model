@@ -10,22 +10,30 @@ building. Buildings originally split into multiple height-differentiated
 parts are grouped and dissolved (see group_buildings_from_height).
 """
 
-import os
+from pathlib import Path
 
-from lxml import etree
-from shapely.geometry import Polygon
-import pandas as pd
 import geopandas as gpd
+from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]
+from shapely.geometry import Polygon
 
-from spatiotemporal_climate_model.shadow_map.config import BUILDINGS_PATH, SOURCE_CRS, LOCAL_METRIC_CRS, ORIGINAL_BUILDINGS_PATH
+from spatiotemporal_climate_model.shadow_map.config import (
+    BUILDINGS_PATH,
+    LOCAL_METRIC_CRS,
+    ORIGINAL_BUILDINGS_PATH,
+    SOURCE_CRS,
+)
+
+# CityGML building models from the LVermGeo portal are delivered in ETRS89 / UTM 32N.
+_SOURCE_CRS_GML = LOCAL_METRIC_CRS
 
 NS = {
     "bldg": "http://www.opengis.net/citygml/building/1.0",
-    "gml":  "http://www.opengis.net/gml",
+    "gml": "http://www.opengis.net/gml",
 }
 
-def build_buildings_dataset(input_folder: str, output_path=BUILDINGS_PATH):
-    '''
+
+def build_buildings_dataset(input_folder: str | Path, output_path=BUILDINGS_PATH):
+    """
     # Commented because the original buildings file is already in .fgb format
 
     parsed = [
@@ -37,9 +45,9 @@ def build_buildings_dataset(input_folder: str, output_path=BUILDINGS_PATH):
     if not parsed:
         print("No building information extracted from any file.")
         return
-    '''
+    """
 
-    #merged = gpd.GeoDataFrame(pd.concat(parsed, ignore_index=True), crs=_SOURCE_CRS_GML)
+    # merged = gpd.GeoDataFrame(pd.concat(parsed, ignore_index=True), crs=_SOURCE_CRS_GML)
     buildings = gpd.read_file(ORIGINAL_BUILDINGS_PATH)
     merged = group_buildings_from_height(buildings)
     merged = merged[["building_id", "height", "geometry"]].to_crs(SOURCE_CRS)
@@ -73,7 +81,11 @@ def extract_building_information(file_path):
                 heights.append(height)
                 geometries.append(poly)
 
-    return gpd.GeoDataFrame({"building_id": building_ids, "height": heights}, geometry=geometries, crs=_SOURCE_CRS_GML)
+    return gpd.GeoDataFrame(
+        {"building_id": building_ids, "height": heights},
+        geometry=geometries,
+        crs=_SOURCE_CRS_GML,
+    )
 
 
 def group_buildings_from_height(gdf):
@@ -85,12 +97,12 @@ def group_buildings_from_height(gdf):
     gdf = gdf.copy()
     gdf["height"] = (gdf["height"] / 0.5).round() * 0.5
 
-    grouped = (
-        gdf.groupby(["building_id", "height"], as_index=False)
-        .agg(geometry=("geometry", lambda x: x.union_all()))
+    grouped = gdf.groupby(["building_id", "height"], as_index=False).agg(
+        geometry=("geometry", lambda x: x.union_all())
     )
     grouped = (
-        gpd.GeoDataFrame(grouped, geometry="geometry", crs=gdf.crs)
+        gpd
+        .GeoDataFrame(grouped, geometry="geometry", crs=gdf.crs)
         .explode(index_parts=False)
         .reset_index(drop=True)
     )

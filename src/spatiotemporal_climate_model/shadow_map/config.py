@@ -9,8 +9,8 @@ YEAR = 2026
 ALT_MIN = 2
 
 # Coordinate reference systems
-SOURCE_CRS = "EPSG:4326"        # lon/lat, used for all stored geometry files
-LOCAL_METRIC_CRS = "EPSG:25832" # ETRS89 / UTM 32N, used for length/area math
+SOURCE_CRS = "EPSG:4326"  # lon/lat, used for all stored geometry files
+LOCAL_METRIC_CRS = "EPSG:25832"  # ETRS89 / UTM 32N, used for length/area math
 
 # Data paths
 DATA_DIR = Path("./src/spatiotemporal_climate_model/shadow_map/data")

@@ -1,0 +1,157 @@
+name: CI
+
+# Pipeline: quality + type-check -> test + docs -> release -> build-docs -> deploy-docs
+# (jobs that are not needed for your project are left out).
+#
+# The release job runs on pushes to main only. It uses python-semantic-release to bump
+# the version, tag and publish a GitHub release based on the conventional commit
+# messages since the last release.
+#
+# The documentation is only built and deployed on pushes to main, after a release has been created, from the code at the new tag.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  PREK_HOME: ${{ github.workspace }}/.cache/prek
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.13.x"
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --frozen
+      - uses: actions/cache@v4
+        with:
+          path: .cache/prek
+          key: prek-${{ hashFiles('prek.toml') }}
+          restore-keys: prek-
+      - run: uvx --from go-task-bin task check
+
+  type-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.13.x"
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uvx --from go-task-bin task type-check
+
+  test:
+    needs: [quality, type-check]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.13.x"
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uvx --from go-task-bin task test
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ matrix.python-version }}
+          path: coverage.xml
+
+  docs:
+    needs: [quality, type-check]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.13.x"
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uvx --from go-task-bin task docs
+
+  release:
+    needs: [test, docs]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref_name }}
+      cancel-in-progress: false
+    outputs:
+      released: ${{ steps.release.outputs.released }}
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      # Make sure the release is created from the commit that was tested, even if main
+      # has moved on in the meantime.
+      - run: git reset --hard ${{ github.sha }}
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.13.x"
+          python-version: "3.13"
+          enable-cache: true
+      - id: release
+        run: uvx --from "python-semantic-release>=10,<11" semantic-release -v version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Build and deploy are separate jobs to avoid the race condition described in
+  # https://github.com/actions/deploy-pages/issues/451
+  build-docs:
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.13.x"
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uvx --from go-task-bin task docs
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage-3.13
+          path: coverage
+      - run: uvx --from "genbadge[coverage]" genbadge coverage -i coverage/coverage.xml -o public/coverage.svg
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+
+  deploy-docs:
+    needs: build-docs
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
