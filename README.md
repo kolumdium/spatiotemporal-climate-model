@@ -72,7 +72,6 @@ spatiotemporal-climate-model/
 ├── scripts/                            executable scripts
 ├── slurm/                              SLURM job scripts
 ├── docs/                               MkDocs documentation sources
-├── precomputed_shadows/                generated shadow maps (runtime output, see Section 3.1)
 ├── pyproject.toml                      project metadata, dependencies, tool configuration
 ├── uv.lock                             locked dependency versions
 ├── Taskfile.yml                        development tasks
@@ -101,8 +100,7 @@ The proper way to run things in this repository is through `task`. All workflows
 | ------------------------- | --------------------------------------------------------------------------- |
 | `task lfs`                | Install Git LFS hooks and pull LFS-tracked files (`*.fgb`)                  |
 | `task preprocess:cheap`   | Pull LFS data, then run buildings, trees, merge, and sun-position steps     |
-| `task preprocess:shadows` | Pull LFS data, then precompute shadow maps for every sun-position grid cell |
-| `task preprocess:all`     | Run `preprocess:cheap` then `preprocess:shadows`                            |
+| `task preprocess:all`     | Alias for `preprocess:cheap`                                                |
 
 ### 2.6 Additional steps
 
@@ -122,12 +120,11 @@ uv run --with jupyter jupyter lab
 src/spatiotemporal_climate_model/shadow_map/
 ├── data/
 │   ├── buildings_geometry_original.fgb       raw building source (before preprocessing)
-│   ├── buildings_campus_sp_simplified.fgb    simplified buildings, for bulk shadow precomputation only
 │   ├── buildings_geometry.fgb                processed buildings (used at request time)
 │   ├── trees_geometry_original.fgb           raw tree source (before preprocessing)
 │   ├── trees_geometry.fgb                    processed trees (used at request time)
 │   ├── merged_buildings_and_trees.fgb        archival combination of the two processed datasets
-│   └── grid_sun_pos.pkl                      precomputed sun-position grid
+│   └── grid_sun_pos.pkl                      sun-position grid (distinct 1° cells over the year)
 ├── plot_examples/                            example output images and animations
 ├── calculate_sun_position.py
 ├── compute_shadow_ratio.py
@@ -136,7 +133,6 @@ src/spatiotemporal_climate_model/shadow_map/
 ├── geo_utils.py
 ├── merge_buildings_and_trees.py
 ├── osm_routing.py
-├── precompute_shadows.py
 ├── preprocess_buildings.py
 ├── preprocess_trees.py
 ├── shadow_class.py
@@ -150,7 +146,6 @@ full package path, e.g.
 **Data paths** are resolved by `get_settings()` in `config.py`:
 
 - `SCM_DATA_DIR` — buildings/trees/sun-grid files (default: package `shadow_map/data/`, CWD-independent)
-- `SCM_PRECOMPUTED_SHADOWS_DIR` — precomputed shadow parquets (default: `./precomputed_shadows` under the process CWD)
 
 Module aliases like `BUILDINGS_PATH` still work and follow those settings.
 
@@ -168,26 +163,15 @@ The following steps convert raw source data into the form consumed by the rest o
 year) rather than on every request.
 
 ```bash
-# a. Pull LFS-tracked FlatGeobuf sources, then preprocess raw buildings/trees,
-#    merge them, and build the sun-position grid.
+# Pull LFS-tracked FlatGeobuf sources, then preprocess raw buildings/trees,
+# merge them, and build the sun-position grid.
 task preprocess:cheap
+# (same as task preprocess:all)
 # data/*_original.fgb -> data/buildings_geometry.fgb, data/trees_geometry.fgb,
 # data/merged_buildings_and_trees.fgb, and data/grid_sun_pos.pkl
-
-# b. Precompute building shadow maps for every (azimuth, altitude) pair in
-#    the grid produced above (also pulls LFS data first).
-task preprocess:shadows
-# -> precomputed_shadows/shadow_az_{az}_alt_{alt}.parquet, one file per
-#    grid cell.
 #
-# Or run both stages:
-#   task preprocess:all
-#
-# Local CLI defaults to --max-workers 1 (safe for notebooks). On HPC:
-#   sbatch --account=<account> --mail-user=<email> slurm/precompute_shadows.sh
-# Or manually:
-#   uv run python -m spatiotemporal_climate_model.shadow_map.precompute_shadows \
-#     --max-workers 96 --log-level INFO
+# Building cast shadows are computed on the fly at request time
+# (bbox FlatGeobuf read + calculate_shadow); no shadow parquet precompute.
 ```
 
 #### 3.3.3 Tests
@@ -247,47 +231,31 @@ of the two processed datasets, produced by `merge_buildings_and_trees.py`.
 
 ### 3.5 Design
 
-#### 3.5.1 Precomputation strategy
+#### 3.5.1 On-the-fly shadows
 
 Shadow geometry depends only on the sun's position (azimuth and altitude),
-not on the calendar date directly. Computing a full shadow polygon set for
-a city area is computationally expensive; however, when snapped to a 1°×1°
-grid, the sun occupies a limited number of distinct positions over the
-course of a year, and the same (azimuth, altitude) pair recurs on multiple
-dates (the sun revisits similar positions at different times of year, for
-example symmetrically around the solstices). Consequently, shadows are
-precomputed per sun position rather than per date or time:
+not on the calendar date directly. At request time the sun position is
+snapped to a 1° grid (`round_sun_position`) so dynamic routes can reuse the
+same shadow union when consecutive edges share a sun cell.
 
-1. Sample the sun's position at one-minute resolution over a full year at
-   the reference location (`build_sun_position_grid`).
-2. Discard positions with altitude below `ALT_MIN` (2°), since shadow
-   projections for the sun this low on the horizon are unbounded and
-   unreliable.
-3. Snap each remaining sample to a 1°×1° (azimuth, altitude) grid cell and
-   retain only the set of distinct cells that occur.
-4. Precompute and store one shadow map per distinct cell
-   (`precompute_shadows.py`), for a fixed area of interest (currently the
-   Magdeburg area, buildings only).
+Building and tree cast shadows are computed on the fly:
 
-At request time, only the current (azimuth, altitude) is required; it is
-snapped to the grid and used to look up (or, if outside the precomputed
-area, compute) the corresponding shadow map. No per-request date awareness
-is necessary.
+1. Read footprints for the query bbox from FlatGeobuf
+   (`gpd.read_file(path, bbox=...)`).
+2. Project shadows with `calculate_shadow` for the rounded sun cell.
+3. Union coverage in metric CRS and measure edge shadow ratios.
 
-#### 3.5.2 Asymmetric treatment of buildings and trees
+A year-long sun-position grid (`build_sun_position_grid` →
+`grid_sun_pos.pkl`) is still built during cheap preprocess for analysis;
+it is not used to store shadow geometry.
 
-Buildings are precomputed, since precomputation cost is substantial for a
-large feature set covering a wide area and the geometry is static. Trees
-are not precomputed.
+#### 3.5.2 Why FlatGeobuf for footprints
 
-Both source datasets are stored as FlatGeobuf (`.fgb`) rather than Parquet,
-because FlatGeobuf supports genuine bounding-box-limited reads via GDAL
-(`gpd.read_file(path, bbox=...)` reads only the relevant spatial extent).
+Buildings and trees are stored as FlatGeobuf (`.fgb`) rather than Parquet
+because FlatGeobuf supports genuine bounding-box-limited reads via GDAL.
 GeoParquet bounding-box pushdown is not reliably available across the
-project's geopandas version, so a Parquet source would require
-loading the entire file per request. Precomputed shadow outputs, by
-contrast, are small per-(azimuth, altitude) files and are stored as
-Parquet for compact, columnar storage and fast full-file reads.
+project's geopandas version, so a Parquet source would require loading the
+entire file per request.
 
 ---
 

@@ -45,7 +45,7 @@ def get_sun_position(dt: datetime, lon: float, lat: float) -> tuple[float, float
 
 
 def round_sun_position(alt: float, az: float) -> tuple[int, int]:
-    """Snap a raw sun position to the 1-degree grid used for precomputed shadows.
+    """Snap a raw sun position to the 1-degree grid used for shadow caching.
 
     Parameters
     ----------
@@ -183,8 +183,7 @@ def build_sun_position_grid(
     Returns
     -------
     list of tuple of int
-        Unique ``(azimuth_deg, altitude_deg)`` grid keys suitable for
-        :func:`~.precompute_shadows.precompute_shadows`.
+        Unique ``(azimuth_deg, altitude_deg)`` grid keys observed over the year.
     """
     # Create a dict to store 1°/1° grid sun position table
     # Key: azimuth and altitude rounded to nearest 1°

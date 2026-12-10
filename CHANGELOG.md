@@ -14,14 +14,12 @@
 - Added smoketest for slurm
   ([`276cfd9`](https://github.com/kolumdium/spatiotemporal-climate-model/commit/276cfd91d07ed9071b7c821a4d3f87bd646e5ab7))
 
-
 ## v0.3.0 (2026-12-10)
 
 ### Features
 
 - Update Taskfile
   ([`6f34ff6`](https://github.com/kolumdium/spatiotemporal-climate-model/commit/6f34ff628f4e112085f717d7ed74c9895d675a43))
-
 
 ## v0.2.0 (2026-12-10)
 
@@ -45,7 +43,6 @@
 
 - **shadow**: Route CLI status through loguru
   ([`b8af3c2`](https://github.com/kolumdium/spatiotemporal-climate-model/commit/b8af3c2414081b92b0b2cf461747bd870da8c1b3))
-
 
 ## v0.1.0 (2026-12-10)
 

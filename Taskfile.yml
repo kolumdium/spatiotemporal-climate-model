@@ -63,17 +63,10 @@ tasks:
       - task: preprocess:merge
       - task: preprocess:sun
 
-  preprocess:shadows:
-    desc: Precompute building shadow maps for every sun-position grid cell
-    cmds:
-      - task: lfs
-      - uv run python -m spatiotemporal_climate_model.shadow_map.precompute_shadows
-
   preprocess:all:
-    desc: Preprocess all data (cheap + shadows)
+    desc: Run buildings, trees, merge, and sun-position preprocessing
     cmds:
       - task: preprocess:cheap
-      - task: preprocess:shadows
 
   docs:
     desc: Build the documentation

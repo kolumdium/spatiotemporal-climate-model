@@ -2,6 +2,8 @@
 
 from datetime import datetime, timedelta, timezone
 
+from shapely.geometry import box
+
 from spatiotemporal_climate_model.shadow_map.calculate_sun_position import (
     get_sun_position,
     round_sun_position,
@@ -24,6 +26,7 @@ def compute_static_shadow(
     network_type="walk",
     shadow_map=None,
     buildings_only=True,
+    bbox_buffer_m: float = 0.0,
 ) -> dict:
     """Shadow ratio for a whole route using one sun position (query time).
 
@@ -42,6 +45,10 @@ def compute_static_shadow(
         Optional :class:`ShadowMap` instance. Creates a default if omitted.
     buildings_only :
         If True, ignore tree canopy shadows (default True).
+    bbox_buffer_m :
+        Metres to pad the route bounding box before loading/computing shadows
+        (default ``0``). Useful so long cast shadows near the route are not
+        clipped.
 
     Returns
     -------
@@ -82,7 +89,7 @@ def compute_static_shadow(
     if not edges:
         raise ValueError("No route found between the given coordinates")
 
-    bbox = _bbox_from_edges(edges)
+    bbox = _bbox_from_edges(edges, buffer_m=bbox_buffer_m)
     edge_geoms_metric = reproject_geoms([e["geometry"] for e in edges])
 
     # One shadow union for the whole route -> reused for every edge
@@ -223,10 +230,14 @@ def _ensure_utc(dt: datetime) -> datetime:
     return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
-def _bbox_from_edges(edges: list[dict]):
+def _bbox_from_edges(edges: list[dict], buffer_m: float = 0.0):
+    """Lon/lat bbox covering all edge geometries, optionally padded in metres."""
     xs = [c[0] for e in edges for c in e["geometry"].coords]
     ys = [c[1] for e in edges for c in e["geometry"].coords]
-    return (min(xs), min(ys), max(xs), max(ys))
+    bbox = (min(xs), min(ys), max(xs), max(ys))
+    if buffer_m <= 0:
+        return bbox
+    return _bbox_with_buffer(box(*bbox), buffer_m)
 
 
 def _bbox_with_buffer(geom, buffer_m: float):

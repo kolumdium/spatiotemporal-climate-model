@@ -26,8 +26,8 @@ def plot_shadows(
 ) -> Path:
     """Write a static PNG of footprints plus their shadows for one sun position.
 
-    Shadows are computed on the fly via :func:`calculate_shadow` (no
-    precomputed files). Optional ``label`` column is annotated at centroids.
+    Shadows are computed on the fly via :func:`calculate_shadow`.
+    Optional ``label`` column is annotated at centroids.
 
     Parameters
     ----------

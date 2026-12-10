@@ -38,9 +38,8 @@ def square_building(buildings_gdf) -> gpd.GeoDataFrame:
 
 
 @pytest.fixture
-def shadow_map(buildings_path, trees_path, tmp_path) -> ShadowMap:
+def shadow_map(buildings_path, trees_path) -> ShadowMap:
     return ShadowMap(
-        shadow_dir=tmp_path / "precomputed_shadows",
         buildings_path=buildings_path,
         trees_path=trees_path,
     )

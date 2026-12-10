@@ -75,6 +75,7 @@ reportUnknownMemberType = false
 testpaths = ["tests"]
 markers = [
     "integration: tests that need campus LFS data and/or network routing",
+    "benchmark: timing / smoke benchmarks (slow; may need network + LFS data)",
 ]
 
 [tool.ruff]

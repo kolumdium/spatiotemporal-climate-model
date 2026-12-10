@@ -3,8 +3,6 @@ from shapely.geometry import LineString
 
 from spatiotemporal_climate_model.shadow_map.config import LOCAL_METRIC_CRS
 from spatiotemporal_climate_model.shadow_map.geo_utils import reproject_gdf
-from spatiotemporal_climate_model.shadow_map.shadow_class import ShadowMap
-from spatiotemporal_climate_model.shadow_map.shadow_geometry import calculate_shadow
 
 
 def _bbox_around(gdf, pad_deg=0.002):
@@ -42,28 +40,6 @@ def test_shadow_map_cache_hit(shadow_map, square_building):
     first = shadow_map.get_shadow_union_metric(90, 45, bbox, buildings_only=True)
     second = shadow_map.get_shadow_union_metric(90, 45, bbox, buildings_only=True)
     assert first is second  # same cached object
-
-
-def test_prefers_precomputed_when_bbox_covered(
-    buildings_path, trees_path, tmp_path, square_building
-):
-    shadow_dir = tmp_path / "precomputed_shadows"
-    shadow_dir.mkdir()
-    az, alt = 90, 45
-
-    buildings = gpd.read_file(buildings_path)
-    shadows = calculate_shadow(buildings, az, alt, id_col="building_id")
-    parquet_path = shadow_dir / f"shadow_az_{az}_alt_{alt}.parquet"
-    shadows.to_parquet(parquet_path, index=False)
-
-    shadow_map = ShadowMap(
-        shadow_dir=shadow_dir,
-        buildings_path=buildings_path,
-        trees_path=trees_path,
-    )
-    bbox = _bbox_around(square_building)
-    union = shadow_map.get_shadow_union_metric(az, alt, bbox, buildings_only=True)
-    assert union is not None
 
 
 def test_empty_bbox_returns_none(shadow_map):

@@ -1,4 +1,4 @@
-"""Animate precomputed building shadows over a day of sun positions."""
+"""Animate building shadows over a day of sun positions (on-the-fly)."""
 
 import math
 from datetime import timedelta, timezone
@@ -15,10 +15,8 @@ from spatiotemporal_climate_model.shadow_map.config import (
     ALT_MIN,
     LAT,
     LON,
-    get_settings,
 )
-
-SHADOW_DIR = get_settings().precomputed_shadows_dir
+from spatiotemporal_climate_model.shadow_map.shadow_geometry import calculate_shadow
 
 
 def deg(radians: float) -> float:
@@ -38,11 +36,9 @@ def deg(radians: float) -> float:
 
 
 def compute_day_positions(start, end, step_minutes):
-    """Sample sun positions over a time window and attach shadow parquet paths.
+    """Sample sun positions over a time window for Magdeburg.
 
-    Uses Magdeburg :data:`~.config.LAT` / :data:`~.config.LON`. Samples with
-    altitude below :data:`~.config.ALT_MIN` are skipped. Missing parquet files
-    are logged as warnings and omitted from the result.
+    Samples with altitude below :data:`~.config.ALT_MIN` are skipped.
 
     Parameters
     ----------
@@ -61,7 +57,6 @@ def compute_day_positions(start, end, step_minutes):
         - ``time`` (str): ``"YYYY-MM-DD HH:MM"``
         - ``az_raw``, ``alt_raw`` (float): unrounded sun angles
         - ``az_key``, ``alt_key`` (int): 1° grid keys
-        - ``parquet`` (pathlib.Path): expected precomputed shadow file
     """
     step = timedelta(minutes=step_minutes)
 
@@ -83,36 +78,30 @@ def compute_day_positions(start, end, step_minutes):
         )
 
         if alt >= ALT_MIN:
-            file_path = SHADOW_DIR / f"shadow_az_{az_key}_alt_{alt_key}.parquet"
-
-            if not file_path.exists():
-                logger.warning(
-                    "Missing shadow map {time} → az={az} alt={alt}",
-                    time=current.strftime("%H:%M"),
-                    az=az_key,
-                    alt=alt_key,
-                )
-            else:
-                positions.append({
-                    "time": current.strftime("%Y-%m-%d %H:%M"),
-                    "az_raw": round(az, 2),
-                    "alt_raw": round(alt, 2),
-                    "az_key": az_key,
-                    "alt_key": alt_key,
-                    "parquet": file_path,
-                })
+            positions.append({
+                "time": current.strftime("%Y-%m-%d %H:%M"),
+                "az_raw": round(az, 2),
+                "alt_raw": round(alt, 2),
+                "az_key": az_key,
+                "alt_key": alt_key,
+            })
 
         current += step
     return positions
 
 
 def create_shadow_slide(
-    buildings, positions, file_path, interval_ms=0, figsize=(12, 10)
+    buildings,
+    positions,
+    file_path,
+    interval_ms=0,
+    figsize=(12, 10),
+    id_col="building_id",
 ):
-    """Render and save an animation of precomputed shadows over buildings.
+    """Render and save an animation of on-the-fly shadows over buildings.
 
-    Pre-loads all referenced parquet files into memory, then writes a GIF
-    (Pillow) or video (ffmpeg) depending on ``file_path`` suffix.
+    Pre-computes shadows for each sun sample via :func:`calculate_shadow`, then
+    writes a GIF (Pillow) or video (ffmpeg) depending on ``file_path`` suffix.
 
     Parameters
     ----------
@@ -120,7 +109,7 @@ def create_shadow_slide(
         Building footprints GeoDataFrame plotted under the shadows.
     positions :
         Output of :func:`compute_day_positions` (or equivalent dicts with
-        ``time``, ``az_key``, ``alt_key``, ``parquet``).
+        ``time``, ``az_key``, ``alt_key``).
     file_path :
         Destination path. ``.gif`` uses the Pillow writer; otherwise ffmpeg.
     interval_ms :
@@ -128,28 +117,24 @@ def create_shadow_slide(
         ``1000 // interval_ms``).
     figsize :
         Matplotlib figure size in inches (default ``(12, 10)``).
+    id_col :
+        Building id column passed to :func:`calculate_shadow`.
 
     Returns
     -------
     None
         Side effect: writes the animation to ``file_path``.
     """
-    logger.info("Pre-loading shadow maps for {n} positions", n=len(positions))
-    cache: dict[str, gpd.GeoDataFrame | None] = {}
-    missing = []
+    logger.info("Computing shadow maps for {n} positions", n=len(positions))
+    cache: dict[str, gpd.GeoDataFrame] = {}
 
     for p in positions:
         key = p["time"]
-        if p["parquet"].exists():
-            cache[key] = gpd.read_parquet(p["parquet"])
-        else:
-            missing.append(key)
-            cache[key] = None
+        cache[key] = calculate_shadow(
+            buildings, p["az_key"], p["alt_key"], id_col=id_col
+        )
 
-    loaded = sum(1 for v in cache.values() if v is not None)
-    logger.info("Loaded {loaded} shadow maps", loaded=loaded)
-    if missing:
-        logger.warning("Missing {n} shadow maps", n=len(missing))
+    logger.info("Computed {n} shadow maps", n=len(cache))
 
     bounds = buildings.total_bounds
     pad = (bounds[2] - bounds[0]) * 0.1  # %10 padding

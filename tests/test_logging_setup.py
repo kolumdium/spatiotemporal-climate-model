@@ -7,15 +7,6 @@ from spatiotemporal_climate_model.shadow_map.logging_setup import (
     reset_logging_for_tests,
     stderr_is_tty,
 )
-from spatiotemporal_climate_model.shadow_map.precompute_shadows import (
-    _resolve_max_workers,
-)
-
-
-def test_resolve_max_workers_defaults_to_one():
-    assert _resolve_max_workers(None, 100) == 1
-    assert _resolve_max_workers(8, 100) == 8
-    assert _resolve_max_workers(8, 3) == 3
 
 
 def test_configure_logging_idempotent(monkeypatch):

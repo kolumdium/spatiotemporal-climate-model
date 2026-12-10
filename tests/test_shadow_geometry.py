@@ -171,7 +171,6 @@ def test_shadow_ratio_edge_goldens_on_square(square_building, trees_path, tmp_pa
     buildings_only = tmp_path / "square_only.geojson"
     square_building.to_file(buildings_only, driver="GeoJSON")
     shadow_map = ShadowMap(
-        shadow_dir=tmp_path / "precomputed",
         buildings_path=buildings_only,
         trees_path=trees_path,
     )

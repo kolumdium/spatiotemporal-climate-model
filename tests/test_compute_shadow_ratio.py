@@ -58,6 +58,28 @@ def test_compute_static_shadow_with_mocked_route(shadow_map):
     assert all(e["eval_datetime"] == query_dt.isoformat() for e in result["edges"])
 
 
+def test_compute_static_shadow_accepts_bbox_buffer(shadow_map):
+    query_dt = datetime(2026, 6, 21, 11, 0, tzinfo=timezone.utc)
+    start = {"lat": 52.139, "lon": 11.646}
+    end = {"lat": 52.139, "lon": 11.647}
+
+    with patch.object(
+        compute_shadow_ratio,
+        "get_route_edges",
+        side_effect=lambda *a, **k: _fake_edges(),
+    ):
+        result = compute_shadow_ratio.compute_static_shadow(
+            start,
+            end,
+            query_dt,
+            shadow_map=shadow_map,
+            bbox_buffer_m=500.0,
+        )
+
+    assert len(result["edges"]) == 2
+    assert 0.0 <= result["overall_shadow_ratio"] <= 1.0
+
+
 def test_compute_dynamic_shadow_timestamps_nondecreasing(shadow_map):
     query_dt = datetime(2026, 6, 21, 11, 0, tzinfo=timezone.utc)
     start = {"lat": 52.139, "lon": 11.646}

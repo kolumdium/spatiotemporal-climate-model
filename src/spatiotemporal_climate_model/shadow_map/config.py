@@ -1,11 +1,9 @@
 """Shadow-map configuration: geographic constants and resolvable data paths.
 
 Data paths default to the package ``data/`` directory (independent of CWD).
-Override with environment variables:
+Override with:
 
 - ``SCM_DATA_DIR`` — directory with buildings/trees/sun-grid files
-- ``SCM_PRECOMPUTED_SHADOWS_DIR`` — directory for precomputed shadow parquets
-  (default: ``./precomputed_shadows`` under the current working directory)
 """
 
 from __future__ import annotations
@@ -37,18 +35,15 @@ _DEFAULT_DATA_DIR = _PACKAGE_DIR / "data"
 
 @dataclass(frozen=True)
 class Settings:
-    """Resolved filesystem paths for shadow-map inputs and outputs.
+    """Resolved filesystem paths for shadow-map inputs.
 
     Attributes
     ----------
     data_dir :
         Directory containing buildings, trees, and sun-grid files.
-    precomputed_shadows_dir :
-        Directory for ``shadow_az_*_alt_*.parquet`` files.
     """
 
     data_dir: Path
-    precomputed_shadows_dir: Path
 
     @property
     def buildings_path(self) -> Path:
@@ -90,8 +85,8 @@ def _path_from_env(name: str, default: Path) -> Path:
 def get_settings() -> Settings:
     """Return path settings from the environment (cached).
 
-    Reads ``SCM_DATA_DIR`` and ``SCM_PRECOMPUTED_SHADOWS_DIR``. Call
-    :func:`clear_settings_cache` in tests after changing env vars.
+    Reads ``SCM_DATA_DIR``. Call :func:`clear_settings_cache` in tests after
+    changing env vars.
 
     Returns
     -------
@@ -100,10 +95,6 @@ def get_settings() -> Settings:
     """
     return Settings(
         data_dir=_path_from_env("SCM_DATA_DIR", _DEFAULT_DATA_DIR),
-        precomputed_shadows_dir=_path_from_env(
-            "SCM_PRECOMPUTED_SHADOWS_DIR",
-            Path.cwd() / "precomputed_shadows",
-        ),
     )
 
 
@@ -115,7 +106,6 @@ def clear_settings_cache() -> None:
 # Backward-compatible module-level path names (resolved lazily via __getattr__).
 _PATH_ATTRS = {
     "DATA_DIR": "data_dir",
-    "PRECOMPUTED_SHADOWS_DIR": "precomputed_shadows_dir",
     "BUILDINGS_PATH": "buildings_path",
     "ORIGINAL_BUILDINGS_PATH": "original_buildings_path",
     "TREES_PATH": "trees_path",

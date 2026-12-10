@@ -1,6 +1,5 @@
-"""Load or compute cast-shadow coverage and measure edge shadow ratios."""
+"""Compute cast-shadow coverage on the fly and measure edge shadow ratios."""
 
-import os
 from pathlib import Path
 
 import geopandas as gpd
@@ -19,24 +18,14 @@ from spatiotemporal_climate_model.shadow_map.geo_utils import (
 from spatiotemporal_climate_model.shadow_map.shadow_geometry import calculate_shadow
 
 
-class MissingShadowFileError(Exception):
-    """Raised when a required precomputed shadow parquet is missing."""
-
-    pass
-
-
 class ShadowMap:
-    """Facade over precomputed and on-the-fly cast-shadow geometries.
+    """Facade over on-the-fly cast-shadow geometries for a bbox and sun cell.
 
-    Prefer precomputed building shadow parquets when they fully cover the
-    requested bbox; otherwise compute from building footprints. Tree shadows
-    are always computed on the fly.
+    Building and tree shadows are computed from FlatGeobuf footprints via
+    bbox-limited reads and :func:`calculate_shadow`.
 
     Parameters
     ----------
-    shadow_dir :
-        Directory of ``shadow_az_{az}_alt_{alt}.parquet`` files. Defaults to
-        :attr:`Settings.precomputed_shadows_dir`.
     buildings_path :
         FlatGeobuf of building footprints. Defaults to settings.
     trees_path :
@@ -50,16 +39,12 @@ class ShadowMap:
 
     def __init__(
         self,
-        shadow_dir=None,
         buildings_path=None,
         trees_path=None,
         metric_crs=LOCAL_METRIC_CRS,
         source_crs=SOURCE_CRS,
     ):
         settings = get_settings()
-        self.shadow_dir = (
-            Path(shadow_dir) if shadow_dir else settings.precomputed_shadows_dir
-        )
         self.buildings_path = (
             Path(buildings_path) if buildings_path else settings.buildings_path
         )
@@ -143,32 +128,17 @@ class ShadowMap:
         bbox: tuple[float, float, float, float],
         id_col="building_id",
     ):
-        """Precomputed file if it covers bbox, else compute on the fly from buildings_path."""
-        path = self._precomputed_path(az_key, alt_key)
-        shadows = None
-
-        if os.path.exists(path):
-            precomputed = gpd.read_parquet(path)
-            if not precomputed.empty:
-                minx, miny, maxx, maxy = precomputed.total_bounds
-                if box(minx, miny, maxx, maxy).contains(box(*bbox)):
-                    shadows = precomputed
-
-        if shadows is None:
-            buildings = gpd.read_file(self.buildings_path, bbox=bbox)
-            shadows = calculate_shadow(buildings, az_key, alt_key, id_col=id_col)
-
+        """Compute building shadows for the bbox from buildings_path."""
+        buildings = gpd.read_file(self.buildings_path, bbox=bbox)
+        shadows = calculate_shadow(buildings, az_key, alt_key, id_col=id_col)
         if shadows.empty:
             return None
         return reproject_gdf(shadows, self.metric_crs)
 
-    def _precomputed_path(self, az_key: int, alt_key: int) -> Path:
-        return self.shadow_dir / f"shadow_az_{az_key}_alt_{alt_key}.parquet"
-
     def _get_tree_shadows_metric(
         self, az_key: int, alt_key: int, bbox: tuple[float, float, float, float]
     ):
-        """Trees are not precomputed -> always compute on the fly from trees_path."""
+        """Compute tree shadows for the bbox from trees_path."""
         trees = gpd.read_file(self.trees_path, bbox=bbox)
         if trees.empty:
             return None
