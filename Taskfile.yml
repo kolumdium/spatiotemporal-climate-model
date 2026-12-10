@@ -27,18 +27,53 @@ tasks:
     desc: Render fixture shadow PNG and Magdeburg-season GIF under tests/artifacts/
     cmds:
       - uv run python -c "from pathlib import Path; import geopandas as gpd; from spatiotemporal_climate_model.shadow_map.shadow_visualization import plot_shadows, animate_shadows; from tests.sun_positions import MAGDEBURG_SEASONAL; out=Path('tests/artifacts'); out.mkdir(parents=True, exist_ok=True); gdf=gpd.read_file('tests/fixtures/buildings.geojson'); plot_shadows(gdf, 90, 45, out/'fixture_shadows_az90_alt45.png'); animate_shadows(gdf, [(az,alt) for _,az,alt in MAGDEBURG_SEASONAL], out/'fixture_shadows_magdeburg.gif', labels=[n for n,_,_ in MAGDEBURG_SEASONAL]); print('wrote', out)"
-  preprocess:
-    desc: Preprocess raw buildings and trees into data/buildings_geometry.fgb and data/trees_geometry.fgb
+
+  lfs:
+    desc: Install Git LFS hooks and pull LFS-tracked files (*.fgb)
+    cmds:
+      - git lfs install
+      - git lfs pull
+
+  preprocess:buildings:
+    desc: Preprocess raw buildings into data/buildings_geometry.fgb
     cmds:
       - uv run python -m spatiotemporal_climate_model.shadow_map.preprocess_buildings
+
+  preprocess:trees:
+    desc: Preprocess raw trees into data/trees_geometry.fgb
+    cmds:
       - uv run python -m spatiotemporal_climate_model.shadow_map.preprocess_trees
+
+  preprocess:merge:
+    desc: Merge buildings and trees into data/merged_buildings_and_trees.fgb
+    cmds:
       - uv run python -m spatiotemporal_climate_model.shadow_map.merge_buildings_and_trees
+
+  preprocess:sun:
+    desc: Calculate sun position grid
+    cmds:
       - uv run python -c "from spatiotemporal_climate_model.shadow_map.calculate_sun_position import build_sun_position_grid; build_sun_position_grid()"
+
+  preprocess:cheap:
+    desc: Run buildings, trees, merge, and sun-position preprocessing
+    cmds:
+      - task: lfs
+      - task: preprocess:buildings
+      - task: preprocess:trees
+      - task: preprocess:merge
+      - task: preprocess:sun
 
   preprocess:shadows:
     desc: Precompute building shadow maps for every sun-position grid cell
     cmds:
+      - task: lfs
       - uv run python -m spatiotemporal_climate_model.shadow_map.precompute_shadows
+
+  preprocess:all:
+    desc: Preprocess all data (cheap + shadows)
+    cmds:
+      - task: preprocess:cheap
+      - task: preprocess:shadows
 
   docs:
     desc: Build the documentation

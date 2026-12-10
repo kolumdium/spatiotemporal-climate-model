@@ -35,6 +35,7 @@ The two components are independent at present, but share a single package, a sin
 - Python `>=3.12` (see `requires-python` in `pyproject.toml`).
 - [uv](https://docs.astral.sh/uv/) for environment and dependency management.
 - [Taskfile](https://taskfile.dev/) to run the project's `task` commands (see Section 2.5).
+- [Git LFS](https://git-lfs.com/) for the large FlatGeobuf sources under `shadow_map/data/` (`*.fgb`).
 
 ### 2.2 In its own environment
 
@@ -42,9 +43,10 @@ First, clone this repository. Then, from the repository root, install the packag
 
 ```sh
 task install
+task lfs
 ```
 
-This runs `uv sync` (creating `.venv/` and installing the runtime dependencies plus the `dev` group, exactly as pinned in `uv.lock`) and installs the prek git hooks. If you only want the environment, run `uv sync` directly. There is no need to create or activate a virtual environment manually: all `task` commands run inside the project environment via `uv run`.
+`task install` runs `uv sync` (creating `.venv/` and installing the runtime dependencies plus the `dev` group, exactly as pinned in `uv.lock`) and installs the prek git hooks. `task lfs` runs `git lfs install` and `git lfs pull` so the tracked `.fgb` files are present locally. If you only want the environment, run `uv sync` directly. There is no need to create or activate a virtual environment manually: all `task` commands run inside the project environment via `uv run`.
 
 ### 2.3 In another environment
 
@@ -95,10 +97,12 @@ The proper way to run things in this repository is through `task`. All workflows
 
 **Shadow Model data preparation** (see Section 3.3.1)
 
-| Command                   | Description                                                      |
-| ------------------------- | ---------------------------------------------------------------- |
-| `task preprocess`         | Preprocess raw buildings and trees                               |
-| `task preprocess:shadows` | Precompute building shadow maps for every sun-position grid cell |
+| Command                   | Description                                                                 |
+| ------------------------- | --------------------------------------------------------------------------- |
+| `task lfs`                | Install Git LFS hooks and pull LFS-tracked files (`*.fgb`)                  |
+| `task preprocess:cheap`   | Pull LFS data, then run buildings, trees, merge, and sun-position steps     |
+| `task preprocess:shadows` | Pull LFS data, then precompute shadow maps for every sun-position grid cell |
+| `task preprocess:all`     | Run `preprocess:cheap` then `preprocess:shadows`                            |
 
 ### 2.6 Additional steps
 
@@ -164,14 +168,20 @@ The following steps convert raw source data into the form consumed by the rest o
 year) rather than on every request.
 
 ```bash
-# a. Preprocess raw sources into data/
-task preprocess       # data/*_original.fgb -> data/buildings_geometry.fgb and data/trees_geometry.fgb
+# a. Pull LFS-tracked FlatGeobuf sources, then preprocess raw buildings/trees,
+#    merge them, and build the sun-position grid.
+task preprocess:cheap
+# data/*_original.fgb -> data/buildings_geometry.fgb, data/trees_geometry.fgb,
+# data/merged_buildings_and_trees.fgb, and data/grid_sun_pos.pkl
 
 # b. Precompute building shadow maps for every (azimuth, altitude) pair in
-#    the grid produced above.
+#    the grid produced above (also pulls LFS data first).
 task preprocess:shadows
 # -> precomputed_shadows/shadow_az_{az}_alt_{alt}.parquet, one file per
 #    grid cell.
+#
+# Or run both stages:
+#   task preprocess:all
 #
 # Local CLI defaults to --max-workers 1 (safe for notebooks). On HPC:
 #   sbatch --account=<account> --mail-user=<email> slurm/precompute_shadows.sh
