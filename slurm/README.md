@@ -1,11 +1,62 @@
 # SLURM
 
-These scripts were written to run on the [sciCORE](https://scicore.unibas.ch/) cluster's [SLURM](https://slurm.schedmd.com/) workload scheduler. You may need to modify them to run on your HPC system. However, you can still look into them to have an idea of the resource allocation needed for the program they are calling. As a rule of thumb, each of the shell scripts here will be named for the program in [scripts](../scripts) that they are calling.
+These scripts are templates for [SLURM](https://slurm.schedmd.com/) batch jobs.
+Resource names (`qos`, `partition`, accounts) differ by site — adjust the
+`#SBATCH` headers for your cluster (e.g. Magdeburg HPC or
+[sciCORE](https://scicore.unibas.ch/)).
 
-These SLURM scripts are intended to be called from the root of the repository. The usage pattern is:
+Call them from the **repository root**:
 
 ```sh
 sbatch --account=<account> --mail-user=<email> slurm/<script_name>.sh
 ```
 
-The flags `--account` and `--mail-user` may or may not be needed depending on your HPC system. They are not set by default via `#SBATCH` in the scripts themselves to avoid hardcoding potentially sensitive information.
+`--account` and `--mail-user` are not hardcoded in the scripts so personal
+or site-specific values are not committed.
+
+## Scripts
+
+| Script | Purpose |
+| --- | --- |
+| [`hello.sh`](hello.sh) | Minimal smoke job |
+| [`precompute_shadows.sh`](precompute_shadows.sh) | Full-year building shadow precompute on one fat node |
+
+### Shadow precompute (`precompute_shadows.sh`)
+
+Designed for a **single large node** (~96 CPUs of a 128-core machine, all
+node memory via `--mem=0`). Wall time is set to 2 h; after the Phase‑1
+geometry speedup a full Magdeburg grid is typically much faster.
+
+```sh
+mkdir -p logs
+sbatch --account=<account> --mail-user=<email> slurm/precompute_shadows.sh
+```
+
+Environment (optional):
+
+| Variable | Role |
+| --- | --- |
+| `SCM_DATA_DIR` | Buildings / sun-grid directory |
+| `SCM_PRECOMPUTED_SHADOWS_DIR` | Output directory for shadow parquets |
+| `SCM_LOG_LEVEL` | Loguru level (default `INFO` in the script) |
+
+The job passes `--max-workers "${SLURM_CPUS_PER_TASK}"`. The Python CLI
+defaults to **1** worker so local notebook runs stay safe.
+
+Stderr is a file under SLURM, so logging stays plain (no Rich progress bar
+spam). Progress is sparse `INFO` lines.
+
+#### Optional multi-node sharding
+
+Only needed if you must split across nodes or short queue slots. Keep the
+CLI flags and drive them from a SLURM array yourself, for example:
+
+```sh
+#SBATCH --array=0-7
+uv run python -m spatiotemporal_climate_model.shadow_map.precompute_shadows \
+  --max-workers "${SLURM_CPUS_PER_TASK}" \
+  --shard-index "${SLURM_ARRAY_TASK_ID}" \
+  --shard-count 8
+```
+
+The default script does **not** use an array.

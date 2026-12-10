@@ -173,9 +173,11 @@ task preprocess:shadows
 # -> precomputed_shadows/shadow_az_{az}_alt_{alt}.parquet, one file per
 #    grid cell.
 #
-# Optional CLI (also used for SLURM sharding):
-# uv run python -m spatiotemporal_climate_model.shadow_map.precompute_shadows \
-#   --max-workers 16 --shard-index 0 --shard-count 8
+# Local CLI defaults to --max-workers 1 (safe for notebooks). On HPC:
+#   sbatch --account=<account> --mail-user=<email> slurm/precompute_shadows.sh
+# Or manually:
+#   uv run python -m spatiotemporal_climate_model.shadow_map.precompute_shadows \
+#     --max-workers 96 --log-level INFO
 ```
 
 #### 3.3.3 Tests
