@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v0.4.0 (2026-12-10)
+
+### Continuous Integration
+
+- Trigger GitHub Pages deployment
+  ([`cd8fcef`](https://github.com/kolumdium/spatiotemporal-climate-model/commit/cd8fcefca95e979cfd80d676dd528eef250f98ff))
+
+### Features
+
+- Added smoketest for slurm
+  ([`276cfd9`](https://github.com/kolumdium/spatiotemporal-climate-model/commit/276cfd91d07ed9071b7c821a4d3f87bd646e5ab7))
+
+
 ## v0.3.0 (2026-12-10)
 
 ### Features
