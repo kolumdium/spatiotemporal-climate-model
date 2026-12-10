@@ -1,0 +1,9 @@
+{
+"type": "FeatureCollection",
+"name": "trees_original",
+"crs": { "type": "name", "properties": { "name": "urn:ogc:def:crs:EPSG::25832" } },
+"features": [
+{ "type": "Feature", "properties": { "baumnummer": "T-001", "Baumhoehe": 12.0, "Kronendurchmesser": 6.0 }, "geometry": { "type": "Point", "coordinates": [ 681048.226304114796221, 5779875.456933980807662 ] } },
+{ "type": "Feature", "properties": { "baumnummer": "T-002", "Baumhoehe": 15.0, "Kronendurchmesser": 8.0 }, "geometry": { "type": "Point", "coordinates": [ 681063.226304114796221, 5779875.456933980807662 ] } }
+]
+}

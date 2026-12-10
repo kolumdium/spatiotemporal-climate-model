@@ -7,4 +7,5 @@
 #SBATCH --output=logs/hello.o
 #SBATCH --error=logs/hello.e
 #SBATCH --mail-type=END,FAIL,TIME_LIMIT
+# Optional: add `#SBATCH --mail-user=...` locally; do not commit personal addresses.
 uv run "src/spatiotemporal_climate_model/hello.py"

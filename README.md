@@ -141,36 +141,15 @@ src/spatiotemporal_climate_model/shadow_map/
 
 The modules form a regular Python subpackage and import one another by their
 full package path, e.g.
-`from spatiotemporal_climate_model.shadow_map.config import ...`. They can
-therefore be imported from anywhere once the environment is set up. The
-`task preprocess` and `task data:*` commands (Section 3.3.1) wrap the runnable modules.
+`from spatiotemporal_climate_model.shadow_map.config import ...`.
 
 **Run all `task` commands from the repository root.** The paths in `config.py`
 (`DATA_DIR`, `PRECOMPUTED_SHADOWS_DIR`, ...) are relative to the current working directory
 and assume the repository root.
 
-`precompute_shadows.py` writes its output to `precomputed_shadows/` in the
-repository root (see `PRECOMPUTED_SHADOWS_DIR` in `config.py`). It is
-generated at runtime rather than checked-in source.
-
-`preprocess_buildings.py` and `preprocess_trees.py` read the raw
-`buildings_geometry_original.fgb` and `trees_geometry_original.fgb`
-(`ORIGINAL_BUILDINGS_PATH` and `ORIGINAL_TREES_PATH` in `config.py`) and write
-the processed datasets used at request time. These raw files are sourced from
-the upstream CityGML building models and tree inventories (Section 3.4.1).
-
-The notebooks that go with the Shadow Model live in the top-level
-[`notebooks/`][notebooks] folder: `calculate_sun_positions.ipynb`,
-`generate_shadow_buildings_trees.ipynb`, `read_precomputed_shadows.ipynb`, and
-`example_shadow_ratio.ipynb`. The latter is a usage example that demonstrates
-the same entry points listed in Section 3.3.2 below.
-
 ### 3.2 Installation
 
-No separate installation is required; the Shadow Model is installed with the
-package (see Section 2). Its dependencies (`geopandas`, `shapely`, `pyogrio`,
-`pyarrow`, `osmnx`, `networkx`, `suncalc`, `lxml`, `matplotlib`, ...) are declared in
-`pyproject.toml` and locked in `uv.lock`.
+If you ran `task install` nothing needs to be done.
 
 ### 3.3 Usage
 

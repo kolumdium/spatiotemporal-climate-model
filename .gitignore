@@ -144,3 +144,4 @@ cython_debug/
 precomputed_shadows/
 cache/
 .ruff_cache/
+tests/artifacts/

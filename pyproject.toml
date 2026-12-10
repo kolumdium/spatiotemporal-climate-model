@@ -30,8 +30,7 @@ dependencies = [
     "pyarrow>=26.0.1",
     "pyogrio>=0.13.0",
     "pythermalcomfort>=4.8.1",
-
-
+    "rich>=15.0.0",
     "shapely>=2.2.0",
     "suncalc>=0.1.3",
     "thermofeel>=2.3.0",
@@ -72,6 +71,9 @@ reportUnknownMemberType = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "integration: tests that need campus LFS data and/or network routing",
+]
 
 [tool.ruff]
 target-version = "py310"
