@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.5.0 (2026-12-10)
+
+### Features
+
+- Removed shadow precomputation
+  ([`bd833a2`](https://github.com/kolumdium/spatiotemporal-climate-model/commit/bd833a228ab178f068c6e6e82a7ecd3c5aa3feb3))
+
+
 ## v0.4.0 (2026-12-10)
 
 ### Continuous Integration
