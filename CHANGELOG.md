@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v0.6.0 (2026-12-10)
+
+### Bug Fixes
+
+- Imports
+  ([`6183a40`](https://github.com/kolumdium/spatiotemporal-climate-model/commit/6183a406e53a157f9eb7bb21295ba494fb53a64f))
+
+### Features
+
+- Add plot demos and move LFS data
+  ([`d051adb`](https://github.com/kolumdium/spatiotemporal-climate-model/commit/d051adb6fe86334e9e8d7928c10fb8e8b48ea0fd))
+
+
 ## v0.5.0 (2026-12-10)
 
 ### Features
