@@ -19,7 +19,17 @@ or site-specific values are not committed.
 | Script | Purpose |
 | --- | --- |
 | [`hello.sh`](hello.sh) | Minimal smoke job |
+| [`precompute_shadows_smoke.sh`](precompute_shadows_smoke.sh) | One sun-position shadow (cluster path check) |
 | [`precompute_shadows.sh`](precompute_shadows.sh) | Full-year building shadow precompute on one fat node |
+
+### Shadow smoke (`precompute_shadows_smoke.sh`)
+
+Computes **one** sun-position parquet (`--limit 1`, 2 CPUs / 8 G):
+
+```sh
+mkdir -p logs
+sbatch --mail-user=<email> slurm/precompute_shadows_smoke.sh
+```
 
 ### Shadow precompute (`precompute_shadows.sh`)
 
