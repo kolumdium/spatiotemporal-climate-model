@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.3.0 (2026-12-10)
+
+### Features
+
+- Update Taskfile
+  ([`6f34ff6`](https://github.com/kolumdium/spatiotemporal-climate-model/commit/6f34ff628f4e112085f717d7ed74c9895d675a43))
+
+
 ## v0.2.0 (2026-12-10)
 
 ### Documentation
