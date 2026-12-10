@@ -1,6 +1,6 @@
 """Shadow-map configuration: geographic constants and resolvable data paths.
 
-Data paths default to the package ``data/`` directory (independent of CWD).
+Data paths default to the repository ``data/`` directory (independent of CWD).
 Override with:
 
 - ``SCM_DATA_DIR`` — directory with buildings/trees/sun-grid files
@@ -29,8 +29,9 @@ LOCAL_METRIC_CRS = "EPSG:25832"  # ETRS89 / UTM 32N, used for length/area math
 WALK_SPEED_KPH_DEFAULT = 5.0
 EDGE_BBOX_BUFFER_M = 50
 
-_PACKAGE_DIR = Path(__file__).resolve().parent
-_DEFAULT_DATA_DIR = _PACKAGE_DIR / "data"
+# …/shadow_map/config.py → shadow_map → package → src → repo root
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_DEFAULT_DATA_DIR = _REPO_ROOT / "data"
 
 
 @dataclass(frozen=True)

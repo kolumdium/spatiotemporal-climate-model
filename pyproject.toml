@@ -28,7 +28,6 @@ dependencies = [
     "numpy>=2.5.5",
     "osmnx[neighbors]>=2.2.0",
     "pandas>=3.1.2",
-    "pyarrow>=26.0.1",
     "pyogrio>=0.13.0",
     "pythermalcomfort>=4.8.1",
     "rich>=15.0.0",
@@ -141,9 +140,8 @@ source = ["src/spatiotemporal_climate_model"]
 
 [tool.deptry]
 extend_exclude = ["scripts", "notebooks", "docs"]
-# Not imported directly, but required at runtime by geopandas for FlatGeobuf (pyogrio) and
-# Parquet (pyarrow) I/O.
-per_rule_ignores = { DEP002 = ["pyarrow", "pyogrio"] }
+# Not imported directly, but required at runtime by geopandas for FlatGeobuf (pyogrio).
+per_rule_ignores = { DEP002 = ["pyogrio"] }
 
 [tool.semantic_release]
 version_toml = ["pyproject.toml:project.version"]

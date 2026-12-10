@@ -35,7 +35,7 @@ The two components are independent at present, but share a single package, a sin
 - Python `>=3.12` (see `requires-python` in `pyproject.toml`).
 - [uv](https://docs.astral.sh/uv/) for environment and dependency management.
 - [Taskfile](https://taskfile.dev/) to run the project's `task` commands (see Section 2.5).
-- [Git LFS](https://git-lfs.com/) for the large FlatGeobuf sources under `shadow_map/data/` (`*.fgb`).
+- [Git LFS](https://git-lfs.com/) for the large FlatGeobuf sources under repo-root `data/` (`*.fgb`).
 
 ### 2.2 In its own environment
 
@@ -67,10 +67,11 @@ spatiotemporal-climate-model/
 ├── src/spatiotemporal_climate_model/   the installable package
 │   ├── shadow_map/                     Shadow Model (see Section 3)
 │   └── thermal_comfort/                Thermal Comfort (see Section 4)
-├── tests/                              tests (run by pytest / `task test`), e.g. test_shadow_model.py
-├── notebooks/                          example and exploration notebooks
-├── scripts/                            executable scripts
-├── slurm/                              SLURM job scripts
+├── data/                               LFS FlatGeobuf + sun grid (see Section 3.4)
+├── tests/                              pytest suite (`task test`)
+├── notebooks/                          example notebooks (e.g. route shadow ratios)
+├── scripts/                            plot/demo scripts (`task plot:*`)
+├── slurm/                              SLURM job templates
 ├── docs/                               MkDocs documentation sources
 ├── pyproject.toml                      project metadata, dependencies, tool configuration
 ├── uv.lock                             locked dependency versions
@@ -96,11 +97,21 @@ The proper way to run things in this repository is through `task`. All workflows
 
 **Shadow Model data preparation** (see Section 3.3.1)
 
-| Command                   | Description                                                                 |
-| ------------------------- | --------------------------------------------------------------------------- |
-| `task lfs`                | Install Git LFS hooks and pull LFS-tracked files (`*.fgb`)                  |
-| `task preprocess:cheap`   | Pull LFS data, then run buildings, trees, merge, and sun-position steps     |
-| `task preprocess:all`     | Alias for `preprocess:cheap`                                                |
+| Command                 | Description                                                             |
+| ----------------------- | ----------------------------------------------------------------------- |
+| `task lfs`              | Install Git LFS hooks and pull LFS-tracked files (`*.fgb`)              |
+| `task preprocess:cheap` | Pull LFS data, then run buildings, trees, merge, and sun-position steps |
+| `task preprocess:all`   | Alias for `preprocess:cheap`                                            |
+
+**Plots and demos**
+
+| Command            | Description                                                              |
+| ------------------ | ------------------------------------------------------------------------ |
+| `task plot:fixture`| Fixture shadow PNG + Magdeburg-season GIF → `tests/artifacts/`           |
+| `task plot:day`    | Campus-bbox day shadow GIF (needs `data/buildings_geometry.fgb`)         |
+| `task plot:route`        | Magdeburg walk static/dynamic shadow % + route sketch PNG (needs network) |
+| `task plot:campus-route` | OVGU FIN → Wissenschaftshafen sun/shadow PNG (pre-fork golden bench)      |
+| `task demo:all`          | `preprocess:cheap` then all `plot:*` tasks                                |
 
 ### 2.6 Additional steps
 
@@ -118,25 +129,32 @@ uv run --with jupyter jupyter lab
 
 ```
 src/spatiotemporal_climate_model/shadow_map/
-├── data/
-│   ├── buildings_geometry_original.fgb       raw building source (before preprocessing)
-│   ├── buildings_geometry.fgb                processed buildings (used at request time)
-│   ├── trees_geometry_original.fgb           raw tree source (before preprocessing)
-│   ├── trees_geometry.fgb                    processed trees (used at request time)
-│   ├── merged_buildings_and_trees.fgb        archival combination of the two processed datasets
-│   └── grid_sun_pos.pkl                      sun-position grid (distinct 1° cells over the year)
 ├── plot_examples/                            example output images and animations
 ├── calculate_sun_position.py
 ├── compute_shadow_ratio.py
 ├── config.py
 ├── create_shadow_slide_visualization.py
 ├── geo_utils.py
+├── logging_setup.py
 ├── merge_buildings_and_trees.py
 ├── osm_routing.py
 ├── preprocess_buildings.py
 ├── preprocess_trees.py
 ├── shadow_class.py
-└── shadow_geometry.py
+├── shadow_geometry.py
+└── shadow_visualization.py
+```
+
+Repo-root data (LFS):
+
+```
+data/
+├── buildings_geometry_original.fgb       raw building source (before preprocessing)
+├── buildings_geometry.fgb                processed buildings (used at request time)
+├── trees_geometry_original.fgb           raw tree source (before preprocessing)
+├── trees_geometry.fgb                    processed trees (used at request time)
+├── merged_buildings_and_trees.fgb        archival combination of the two processed datasets
+└── grid_sun_pos.pkl                      sun-position grid (distinct 1° cells over the year)
 ```
 
 The modules form a regular Python subpackage and import one another by their
@@ -145,7 +163,7 @@ full package path, e.g.
 
 **Data paths** are resolved by `get_settings()` in `config.py`:
 
-- `SCM_DATA_DIR` — buildings/trees/sun-grid files (default: package `shadow_map/data/`, CWD-independent)
+- `SCM_DATA_DIR` — buildings/trees/sun-grid files (default: repository `data/`, CWD-independent)
 
 Module aliases like `BUILDINGS_PATH` still work and follow those settings.
 
@@ -174,13 +192,22 @@ task preprocess:cheap
 # (bbox FlatGeobuf read + calculate_shadow); no shadow parquet precompute.
 ```
 
+#### 3.3.2 Plots and route demos
+
+```bash
+task plot:fixture   # offline fixtures
+task plot:day       # campus day GIF (needs preprocess data)
+task plot:route     # prints static/dynamic in-shadow % (needs network)
+task demo:all       # preprocess + all plots
+```
+
 #### 3.3.3 Tests
 
 ```bash
 task test
 ```
 
-This runs all tests in `tests/` (currently `tests/test_shadow_model.py`) with a coverage report.
+This runs the pytest suite under `tests/` with a coverage report.
 
 Tests that require real data (most of those covering `shadow_class`,
 `shadow_geometry`, and `compute_shadow_ratio`) read directly from the paths
@@ -279,7 +306,10 @@ optionally, wet-bulb globe temperature or globe temperature. Wind speed is
 adjusted to the 10 m reference height using a logarithmic wind profile
 prior to UTCI computation.
 
-This module is currently independent of the Shadow Model.
+This module is a **standalone UTCI helper** today: it is not wired into
+routing or shadow ratios, and it does not yet apply shade-adjusted mean
+radiant temperature. Combining thermal comfort with `compute_*_shadow` is
+planned later.
 
 ### 4.3 Installation
 

@@ -3,12 +3,12 @@ from pathlib import Path
 import spatiotemporal_climate_model.shadow_map.config as config
 
 
-def test_default_data_dir_is_package_anchored(monkeypatch):
+def test_default_data_dir_is_repo_root_data(monkeypatch):
     monkeypatch.delenv("SCM_DATA_DIR", raising=False)
     config.clear_settings_cache()
 
     settings = config.get_settings()
-    expected = Path(config.__file__).resolve().parent / "data"
+    expected = Path(config.__file__).resolve().parents[3] / "data"
     assert settings.data_dir == expected.resolve()
     assert settings.buildings_path == (expected / "buildings_geometry.fgb").resolve()
 
@@ -20,9 +20,9 @@ def test_data_dir_independent_of_cwd(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     settings = config.get_settings()
     assert (
-        settings.data_dir == (Path(config.__file__).resolve().parent / "data").resolve()
+        settings.data_dir
+        == (Path(config.__file__).resolve().parents[3] / "data").resolve()
     )
-    assert settings.data_dir.exists() or True  # path is absolute either way
 
 
 def test_env_overrides(monkeypatch, tmp_path):

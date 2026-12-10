@@ -23,11 +23,6 @@ tasks:
     cmds:
       - uv run python -m pytest --cov --cov-config=pyproject.toml --cov-report term --cov-report xml:coverage.xml
 
-  test:shadow-viz:
-    desc: Render fixture shadow PNG and Magdeburg-season GIF under tests/artifacts/
-    cmds:
-      - uv run python -c "from pathlib import Path; import geopandas as gpd; from spatiotemporal_climate_model.shadow_map.shadow_visualization import plot_shadows, animate_shadows; from tests.sun_positions import MAGDEBURG_SEASONAL; out=Path('tests/artifacts'); out.mkdir(parents=True, exist_ok=True); gdf=gpd.read_file('tests/fixtures/buildings.geojson'); plot_shadows(gdf, 90, 45, out/'fixture_shadows_az90_alt45.png'); animate_shadows(gdf, [(az,alt) for _,az,alt in MAGDEBURG_SEASONAL], out/'fixture_shadows_magdeburg.gif', labels=[n for n,_,_ in MAGDEBURG_SEASONAL]); print('wrote', out)"
-
   lfs:
     desc: Install Git LFS hooks and pull LFS-tracked files (*.fgb)
     cmds:
@@ -55,7 +50,7 @@ tasks:
       - uv run python -c "from spatiotemporal_climate_model.shadow_map.calculate_sun_position import build_sun_position_grid; build_sun_position_grid()"
 
   preprocess:cheap:
-    desc: Run buildings, trees, merge, and sun-position preprocessing
+    desc: Pull LFS data, then run buildings, trees, merge, and sun-position steps
     cmds:
       - task: lfs
       - task: preprocess:buildings
@@ -64,9 +59,38 @@ tasks:
       - task: preprocess:sun
 
   preprocess:all:
-    desc: Run buildings, trees, merge, and sun-position preprocessing
+    desc: Alias for preprocess:cheap
     cmds:
       - task: preprocess:cheap
+
+  plot:fixture:
+    desc: Fixture shadow PNG + Magdeburg-season GIF under tests/artifacts/
+    cmds:
+      - uv run python scripts/plot_fixture_shadows.py {{.CLI_ARGS}}
+
+  plot:day:
+    desc: Campus-bbox day shadow GIF (on-the-fly) under tests/artifacts/
+    cmds:
+      - uv run python scripts/plot_day_shadows.py {{.CLI_ARGS}}
+
+  plot:route:
+    desc: Magdeburg walk static/dynamic shadow percentages (+ route sketch PNG)
+    cmds:
+      - uv run python scripts/demo_route_shadow_ratios.py {{.CLI_ARGS}}
+
+  plot:campus-route:
+    desc: OVGU FIN → Wissenschaftshafen sun/shadow route PNG (pre-fork golden)
+    cmds:
+      - uv run python scripts/plot_campus_route_shadows.py {{.CLI_ARGS}}
+
+  demo:all:
+    desc: Preprocess data, then run fixture/day/route plot demos
+    cmds:
+      - task: preprocess:cheap
+      - task: plot:fixture
+      - task: plot:day
+      - task: plot:route
+      - task: plot:campus-route
 
   docs:
     desc: Build the documentation
