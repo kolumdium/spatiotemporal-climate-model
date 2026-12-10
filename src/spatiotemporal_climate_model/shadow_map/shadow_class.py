@@ -1,3 +1,5 @@
+"""Load or compute cast-shadow coverage and measure edge shadow ratios."""
+
 import os
 from pathlib import Path
 
@@ -18,10 +20,34 @@ from spatiotemporal_climate_model.shadow_map.shadow_geometry import calculate_sh
 
 
 class MissingShadowFileError(Exception):
+    """Raised when a required precomputed shadow parquet is missing."""
+
     pass
 
 
 class ShadowMap:
+    """Facade over precomputed and on-the-fly cast-shadow geometries.
+
+    Prefer precomputed building shadow parquets when they fully cover the
+    requested bbox; otherwise compute from building footprints. Tree shadows
+    are always computed on the fly.
+
+    Parameters
+    ----------
+    shadow_dir :
+        Directory of ``shadow_az_{az}_alt_{alt}.parquet`` files. Defaults to
+        :attr:`Settings.precomputed_shadows_dir`.
+    buildings_path :
+        FlatGeobuf of building footprints. Defaults to settings.
+    trees_path :
+        FlatGeobuf of tree canopy footprints. Defaults to settings.
+    metric_crs :
+        Projected CRS used for length/intersection math
+        (default ``EPSG:25832``).
+    source_crs :
+        Geographic CRS of stored geometry (default ``EPSG:4326``).
+    """
+
     def __init__(
         self,
         shadow_dir=None,
@@ -50,10 +76,28 @@ class ShadowMap:
         bbox: tuple[float, float, float, float],
         buildings_only: bool = True,  # Considers only geometry of buildings, no trees
     ):
-        """
-        Return a single shapely geometry: all shadow coverage for a given bbox,
-        at sun position (az_key, alt_key).
-        Returns None if there is no shadow coverage at all.
+        """Return unified shadow coverage in metric CRS for a bbox and sun cell.
+
+        Results are cached per ``(az_key, alt_key, bbox, buildings_only)``.
+
+        Parameters
+        ----------
+        az_key :
+            Integer solar azimuth grid cell (degrees).
+        alt_key :
+            Integer solar altitude grid cell (degrees).
+        bbox :
+            Bounding box in ``source_crs`` as
+            ``(minx, miny, maxx, maxy)``.
+        buildings_only :
+            If True (default), only building shadows are included. If False,
+            tree canopy shadows are unioned in as well.
+
+        Returns
+        -------
+        shapely.geometry.base.BaseGeometry or None
+            Single geometry of all shadow coverage intersecting the bbox in
+            ``metric_crs``, or ``None`` if there is no coverage.
         """
         cache_key = (az_key, alt_key, bbox, buildings_only)
         if cache_key in self._cache:
@@ -72,7 +116,21 @@ class ShadowMap:
         return union
 
     def shadow_ratio(self, edge_geom_metric, union_metric) -> float:
-        """Return total shadow ratio for a edge/route."""
+        """Fraction of an edge length that intersects shadow coverage.
+
+        Parameters
+        ----------
+        edge_geom_metric :
+            Edge LineString (or MultiLineString) already in ``metric_crs``.
+        union_metric :
+            Unified shadow geometry in ``metric_crs``, or ``None``.
+
+        Returns
+        -------
+        float
+            Shadowed length / total length in ``[0, 1]``. Returns ``0.0`` if
+            the edge has zero length or ``union_metric`` is ``None``.
+        """
         total_len = edge_geom_metric.length
         if total_len == 0 or union_metric is None:
             return 0.0

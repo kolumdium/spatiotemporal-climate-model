@@ -1,3 +1,5 @@
+"""Concatenate preprocessed building and tree footprints into one layer."""
+
 from pathlib import Path
 
 import geopandas as gpd
@@ -13,6 +15,27 @@ def merge_buildings_and_trees(
     trees_path=None,
     output_path=None,
 ):
+    """Merge building and tree footprints into a single FlatGeobuf.
+
+    Renames ``building_id`` / ``tree_id`` to a shared ``id`` column and
+    concatenates rows.
+
+    Parameters
+    ----------
+    buildings_path :
+        Buildings FlatGeobuf. Defaults to :attr:`Settings.buildings_path`.
+    trees_path :
+        Trees FlatGeobuf. Defaults to :attr:`Settings.trees_path`.
+    output_path :
+        Destination path. Defaults to
+        :attr:`Settings.merged_buildings_and_trees_path`.
+
+    Returns
+    -------
+    None
+        Side effect: writes a GeoDataFrame with columns
+        ``id``, ``height``, ``geometry``.
+    """
     settings = get_settings()
     buildings_path = Path(buildings_path) if buildings_path else settings.buildings_path
     trees_path = Path(trees_path) if trees_path else settings.trees_path

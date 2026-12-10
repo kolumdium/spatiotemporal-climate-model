@@ -1,5 +1,4 @@
-"""
-Build the trees source dataset (TREES_PATH, trees_geometry.fgb) from the raw
+"""Build the trees source dataset (TREES_PATH, trees_geometry.fgb) from the raw
 tree inventory. Preprocessed before use.
 
 Source data: Sachsen-Anhalt Geodatenportal (LVermGeo)
@@ -32,6 +31,26 @@ def build_trees_dataset(
     original_tree_path: str | Path | None = None,
     output_path: str | Path | None = None,
 ):
+    """Write preprocessed tree canopy footprints from the raw inventory.
+
+    Renames German attribute columns, drops incomplete rows, buffers trunk
+    points by half of ``Kronendurchmesser`` in metric CRS, then reprojects to
+    :data:`~.config.SOURCE_CRS`.
+
+    Parameters
+    ----------
+    original_tree_path :
+        Source FlatGeobuf of tree points. Defaults to
+        :attr:`Settings.original_trees_path`.
+    output_path :
+        Destination FlatGeobuf with ``tree_id``, ``height``, ``geometry``.
+        Defaults to :attr:`Settings.trees_path`.
+
+    Returns
+    -------
+    None
+        Side effect: writes ``output_path``.
+    """
     settings = get_settings()
     original_tree_path = (
         Path(original_tree_path) if original_tree_path else settings.original_trees_path

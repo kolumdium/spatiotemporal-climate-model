@@ -1,3 +1,5 @@
+"""Vectorized cast-shadow projection for extruded polygonal footprints."""
+
 import geopandas as gpd
 import numpy as np
 import shapely
@@ -85,21 +87,36 @@ def calculate_shadow(
     union_parts: bool = False,
     dissolve: bool | None = None,
 ) -> gpd.GeoDataFrame:
-    """
-    Project shadows for every feature in features for a given sun position.
+    """Project cast shadows for every feature at a given sun position.
 
-    Parameters:
-        features: GeoDataFrame with columns [id_col, "height", "geometry"].
-                  Works identically for buildings or trees.
-        az_deg, alt_deg: sun position, in degrees.
-        id_col: name of the identifier column.
-        union_parts: if True, topologically union extrusion pieces per feature
-            (slow). Default False stores a GeometryCollection of parts; callers
-            that need clean coverage should union at use time (e.g. ShadowMap).
-        dissolve: if True, merge rows that share ``id_col``. if None (default),
-            dissolve only when ``id_col`` has duplicates.
+    Works identically for buildings or trees. Extrusion uses each feature's
+    ``height`` (metres) and the local metres-per-degree scale at Magdeburg
+    latitude from :mod:`config`.
 
-    Returns a GeoDataFrame with columns [id_col, "height", "geometry"].
+    Parameters
+    ----------
+    features :
+        GeoDataFrame with columns ``[id_col, "height", "geometry"]``.
+        Empty input returns an empty GeoDataFrame with the same CRS.
+    az_deg :
+        Solar azimuth in degrees (0° = north, clockwise).
+    alt_deg :
+        Solar altitude in degrees above the horizon.
+    id_col :
+        Name of the feature identifier column (e.g. ``"building_id"``).
+    union_parts :
+        If True, topologically union extrusion pieces per feature (slow).
+        Default False stores a GeometryCollection of parts; callers that need
+        clean coverage should union at use time (e.g. :class:`ShadowMap`).
+    dissolve :
+        If True, merge rows that share ``id_col``. If ``None`` (default),
+        dissolve only when ``id_col`` has duplicates.
+
+    Returns
+    -------
+    geopandas.GeoDataFrame
+        Columns ``[id_col, "height", "geometry"]`` in the same CRS as
+        ``features``.
     """
     if features.empty:
         return gpd.GeoDataFrame(

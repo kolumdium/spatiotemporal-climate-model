@@ -1,3 +1,5 @@
+"""Animate precomputed building shadows over a day of sun positions."""
+
 import math
 from datetime import timedelta, timezone
 
@@ -20,10 +22,47 @@ SHADOW_DIR = get_settings().precomputed_shadows_dir
 
 
 def deg(radians: float) -> float:
+    """Convert radians to degrees.
+
+    Parameters
+    ----------
+    radians :
+        Angle in radians.
+
+    Returns
+    -------
+    float
+        Angle in degrees.
+    """
     return math.degrees(radians)
 
 
 def compute_day_positions(start, end, step_minutes):
+    """Sample sun positions over a time window and attach shadow parquet paths.
+
+    Uses Magdeburg :data:`~.config.LAT` / :data:`~.config.LON`. Samples with
+    altitude below :data:`~.config.ALT_MIN` are skipped. Missing parquet files
+    are logged as warnings and omitted from the result.
+
+    Parameters
+    ----------
+    start :
+        Inclusive start datetime (timezone-aware preferred).
+    end :
+        Exclusive end datetime.
+    step_minutes :
+        Sampling step in minutes.
+
+    Returns
+    -------
+    list of dict
+        Each dict has:
+
+        - ``time`` (str): ``"YYYY-MM-DD HH:MM"``
+        - ``az_raw``, ``alt_raw`` (float): unrounded sun angles
+        - ``az_key``, ``alt_key`` (int): 1° grid keys
+        - ``parquet`` (pathlib.Path): expected precomputed shadow file
+    """
     step = timedelta(minutes=step_minutes)
 
     positions = []
@@ -70,6 +109,31 @@ def compute_day_positions(start, end, step_minutes):
 def create_shadow_slide(
     buildings, positions, file_path, interval_ms=0, figsize=(12, 10)
 ):
+    """Render and save an animation of precomputed shadows over buildings.
+
+    Pre-loads all referenced parquet files into memory, then writes a GIF
+    (Pillow) or video (ffmpeg) depending on ``file_path`` suffix.
+
+    Parameters
+    ----------
+    buildings :
+        Building footprints GeoDataFrame plotted under the shadows.
+    positions :
+        Output of :func:`compute_day_positions` (or equivalent dicts with
+        ``time``, ``az_key``, ``alt_key``, ``parquet``).
+    file_path :
+        Destination path. ``.gif`` uses the Pillow writer; otherwise ffmpeg.
+    interval_ms :
+        Frame interval in milliseconds (also used to derive fps as
+        ``1000 // interval_ms``).
+    figsize :
+        Matplotlib figure size in inches (default ``(12, 10)``).
+
+    Returns
+    -------
+    None
+        Side effect: writes the animation to ``file_path``.
+    """
     logger.info("Pre-loading shadow maps for {n} positions", n=len(positions))
     cache: dict[str, gpd.GeoDataFrame | None] = {}
     missing = []

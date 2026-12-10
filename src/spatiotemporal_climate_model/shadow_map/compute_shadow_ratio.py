@@ -1,3 +1,5 @@
+"""Compute static and dynamic shadow ratios along OSM routes."""
+
 from datetime import datetime, timedelta, timezone
 
 from spatiotemporal_climate_model.shadow_map.calculate_sun_position import (
@@ -23,8 +25,46 @@ def compute_static_shadow(
     shadow_map=None,
     buildings_only=True,
 ) -> dict:
-    """
-    Calculates shadow ratio for the whole route using one sun position (query datetime).
+    """Shadow ratio for a whole route using one sun position (query time).
+
+    Parameters
+    ----------
+    start :
+        Dict with ``"lat"`` and ``"lon"`` (WGS84) for the route origin.
+    end :
+        Dict with ``"lat"`` and ``"lon"`` (WGS84) for the route destination.
+    query_datetime :
+        Evaluation time. Naive datetimes are treated as UTC; aware datetimes
+        are converted to UTC.
+    network_type :
+        OSMnx network type passed to routing (default ``"walk"``).
+    shadow_map :
+        Optional :class:`ShadowMap` instance. Creates a default if omitted.
+    buildings_only :
+        If True, ignore tree canopy shadows (default True).
+
+    Returns
+    -------
+    dict
+        Result with keys:
+
+        - ``total_length_m`` (float): sum of edge lengths in metres.
+        - ``overall_shadow_ratio`` (float): length-weighted mean shadow ratio
+          over the route (0 if total length is 0).
+        - ``edges`` (list of dict): one entry per route edge with
+
+          - ``length_m`` (float)
+          - ``shadow_ratio`` (float)
+          - ``altitude_deg`` (float): sun altitude at ``query_datetime`` /
+            start coords
+          - ``azimuth_deg`` (float)
+          - ``eval_datetime`` (str): ISO-8601 UTC timestamp
+
+    Raises
+    ------
+    ValueError
+        If sun altitude is below :data:`~.config.ALT_MIN`, or if no route is
+        found between the given coordinates.
     """
     shadow_map = shadow_map or ShadowMap()
     query_datetime = _ensure_utc(query_datetime)
@@ -80,8 +120,49 @@ def compute_dynamic_shadow(
     shadow_map=None,
     buildings_only=True,
 ) -> dict:
-    """
-    Evaluated at each edge's own arrival time (query_datetime + cumulative travel time of preceding edges).
+    """Shadow ratio evaluated at each edge's estimated arrival time.
+
+    Arrival time is ``query_datetime`` plus the cumulative travel time of
+    preceding edges. Sun position is sampled at the edge midpoint. When
+    altitude is below :data:`~.config.ALT_MIN`, that edge's ratio is 0.
+
+    Parameters
+    ----------
+    start :
+        Dict with ``"lat"`` and ``"lon"`` (WGS84) for the route origin.
+    end :
+        Dict with ``"lat"`` and ``"lon"`` (WGS84) for the route destination.
+    query_datetime :
+        Departure time. Naive datetimes are treated as UTC; aware datetimes
+        are converted to UTC.
+    network_type :
+        OSMnx network type passed to routing (default ``"walk"``).
+    shadow_map :
+        Optional :class:`ShadowMap` instance. Creates a default if omitted.
+    buildings_only :
+        If True, ignore tree canopy shadows (default True).
+
+    Returns
+    -------
+    dict
+        Same schema as :func:`compute_static_shadow`:
+
+        - ``total_length_m`` (float)
+        - ``overall_shadow_ratio`` (float): length-weighted mean
+        - ``edges`` (list of dict): each with ``length_m``, ``shadow_ratio``,
+          ``altitude_deg``, ``azimuth_deg``, ``eval_datetime`` (ISO-8601 at
+          that edge's arrival time; sun angles at the edge midpoint)
+
+    Raises
+    ------
+    ValueError
+        If no route is found between the given coordinates.
+
+    Notes
+    -----
+    Shadow unions are recomputed only when the rounded ``(az_key, alt_key)``
+    changes between edges. Each union uses a bbox buffered by
+    :data:`~.config.EDGE_BBOX_BUFFER_M` around the current edge.
     """
     shadow_map = shadow_map or ShadowMap()
     query_datetime = _ensure_utc(query_datetime)

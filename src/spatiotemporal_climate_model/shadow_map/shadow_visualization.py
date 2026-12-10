@@ -24,9 +24,30 @@ def plot_shadows(
     id_col: str = "building_id",
     figsize: tuple[float, float] = (10, 8),
 ) -> Path:
-    """
-    Write a static PNG of footprints plus their shadows for one sun position.
-    Shadows are computed on the fly via calculate_shadow (no precomputed files).
+    """Write a static PNG of footprints plus their shadows for one sun position.
+
+    Shadows are computed on the fly via :func:`calculate_shadow` (no
+    precomputed files). Optional ``label`` column is annotated at centroids.
+
+    Parameters
+    ----------
+    features :
+        Footprints with ``id_col``, ``height``, and ``geometry``.
+    az_deg :
+        Solar azimuth in degrees.
+    alt_deg :
+        Solar altitude in degrees.
+    output_path :
+        Destination PNG path (parent dirs are created).
+    id_col :
+        Feature id column name (default ``"building_id"``).
+    figsize :
+        Matplotlib figure size in inches (default ``(10, 8)``).
+
+    Returns
+    -------
+    pathlib.Path
+        Resolved path of the written PNG.
     """
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -85,9 +106,37 @@ def animate_shadows(
     figsize: tuple[float, float] = (10, 8),
     labels: Sequence[str] | None = None,
 ) -> Path:
-    """
-    Write a GIF of footprints with shadows over a sequence of (az, alt) pairs.
-    Each frame recomputes shadows via calculate_shadow.
+    """Write a GIF of footprints with shadows over a sequence of sun positions.
+
+    Each frame recomputes shadows via :func:`calculate_shadow`.
+
+    Parameters
+    ----------
+    features :
+        Footprints with ``id_col``, ``height``, and ``geometry``.
+    sun_positions :
+        Sequence of ``(azimuth_deg, altitude_deg)`` pairs (must be non-empty).
+    output_path :
+        Destination GIF path (parent dirs are created).
+    id_col :
+        Feature id column name (default ``"building_id"``).
+    interval_ms :
+        Frame interval in milliseconds (default 400); also sets GIF fps.
+    figsize :
+        Matplotlib figure size in inches (default ``(10, 8)``).
+    labels :
+        Optional per-frame label strings (same length as ``sun_positions``).
+        If omitted, frames are labeled ``frame i/n``.
+
+    Returns
+    -------
+    pathlib.Path
+        Resolved path of the written GIF.
+
+    Raises
+    ------
+    ValueError
+        If ``sun_positions`` is empty.
     """
     if not sun_positions:
         raise ValueError("sun_positions must not be empty")

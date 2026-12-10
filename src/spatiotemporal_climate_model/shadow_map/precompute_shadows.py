@@ -1,7 +1,8 @@
-"""
-Precompute a building shadow map for every (azimuth, altitude) pair that
-occurs above the horizon over a year (see sun_position.build_sun_position_grid),
-for a fixed area of interest.
+"""Precompute building cast-shadow parquets for a sun-position grid.
+
+For every ``(azimuth, altitude)`` pair that occurs above the horizon over a
+year (see :func:`~spatiotemporal_climate_model.shadow_map.calculate_sun_position.build_sun_position_grid`),
+writes one FlatGeobuf/parquet shadow map for a fixed area of interest.
 
 Sun positions are independent of each other, so they are computed in parallel
 in separate processes (GEOS work is CPU bound).
@@ -92,8 +93,10 @@ def precompute_shadows(
     shard_index: int | None = None,
     shard_count: int | None = None,
 ):
-    """
-    Compute and write one shadow parquet per sun-position grid cell.
+    """Compute and write one shadow parquet per sun-position grid cell.
+
+    Existing output files are skipped (resume-friendly). Writes use a
+    ``.tmp`` rename so interrupted runs do not leave partial parquets.
 
     Parameters
     ----------
@@ -107,8 +110,26 @@ def precompute_shadows(
     output_dir :
         Directory for ``shadow_az_{az}_alt_{alt}.parquet`` files. Defaults to
         settings / ``SCM_PRECOMPUTED_SHADOWS_DIR``.
-    shard_index, shard_count :
-        Optional sharding: keep positions where ``i % shard_count == shard_index``.
+    shard_index :
+        Optional 0-based shard index when splitting work across nodes.
+    shard_count :
+        Optional total shard count; keeps positions where
+        ``i % shard_count == shard_index``.
+
+    Returns
+    -------
+    None
+        Side effect: writes parquet files under ``output_dir``.
+
+    Raises
+    ------
+    ValueError
+        If ``shard_count`` is set without a valid ``shard_index``, or if
+        ``max_workers < 1``.
+
+    Notes
+    -----
+    Progress uses a Rich bar on TTY stderr; otherwise periodic loguru lines.
     """
     output_dir = (
         Path(output_dir) if output_dir else get_settings().precomputed_shadows_dir

@@ -1,3 +1,5 @@
+"""Thermal comfort calculations: WBGT, globe temperature, MRT, and UTCI."""
+
 import math
 
 import numpy as np
@@ -7,6 +9,47 @@ from thermofeel import calculate_wbgt_simple, celsius_to_kelvin, kelvin_to_celsi
 
 
 class ThermalComfort:
+    """Compute UTCI and related intermediates from meteorological inputs.
+
+    On construction, resolves globe temperature (``tg``) from WBGT or Tg,
+    estimates missing WBGT via thermofeel when needed, then computes MRT and
+    UTCI.
+
+    Parameters
+    ----------
+    ta :
+        Air temperature [°C] (scalar or array).
+    rh :
+        Relative humidity [%] (scalar or array).
+    ws :
+        Wind speed at ``height`` [m/s] (scalar or array).
+    wbgt :
+        Wet Bulb Globe Temperature [°C], or Globe Temperature if
+        ``is_tg`` is True. May contain NaNs (filled via simple WBGT
+        estimate). May be ``None`` only when ``is_tg`` handling / estimation
+        paths apply as implemented in ``__init__``.
+    is_tg :
+        If True, ``wbgt`` is already globe temperature (Tg). If False,
+        Tg is derived from WBGT (or WBGT is estimated when missing/NaN).
+    height :
+        Measurement height of wind speed [m] (used for 10 m conversion).
+
+    Attributes
+    ----------
+    ta, rh, ws, wbgt, height, is_tg :
+        Stored constructor inputs (``wbgt`` may be filled/estimated).
+    ws_10m :
+        Wind speed converted to 10 m [m/s].
+    tg :
+        Globe temperature [°C].
+    mrt :
+        Mean radiant temperature [°C].
+    utci :
+        Universal Thermal Climate Index [°C], rounded to 2 decimals.
+    category :
+        UTCI stress category string(s).
+    """
+
     def __init__(
         self,
         ta: float | np.ndarray,  # Air Temperature            [°C]
@@ -58,15 +101,15 @@ class ThermalComfort:
 
     # -------------------- MRT Calculation --------------------
     def calculate_wbgt_simple_thermofeel(self):
-        """
-        Calculate simple Wet Bulb Globe Temperature (WBGT) with thermofeel library.
+        """Estimate simple WBGT from air temperature and humidity (thermofeel).
 
-        Parameters:
-            ta: Air temperature [K]
-            rh: Relative humidity [%]
+        Uses ``self.ta`` [°C] and ``self.rh`` [%]. Result is floored at
+        ``self.ta`` so Tg/WBGT is never below air temperature.
 
-        Returns:
-            float: Wet Bulb Globe Temperature [°C]
+        Returns
+        -------
+        float or numpy.ndarray
+            Estimated Wet Bulb Globe Temperature [°C].
         """
         ta_K = celsius_to_kelvin(self.ta)
         wbgt_K = calculate_wbgt_simple(ta_K, self.rh)
@@ -75,19 +118,18 @@ class ThermalComfort:
         return wbgt
 
     def calculate_tg_from_wbgt(self):
-        """
-        Calculate Globe Temperature from Wet Bulb Globe Temperature (WBT).
-            Reference:  Stull (2011): Wet Bulb Temperature (tw)
-                            5 < rh < 99 | -20 < ta < 50
+        """Derive globe temperature from WBGT via wet-bulb temperature.
 
-                        Minard (1961): Tg = (WBGT - 0.7Tw - 0.1Ta) / 0.2
+        References: Stull (2011) for Tw; Minard (1961)
+        ``Tg = (WBGT - 0.7 Tw - 0.1 Ta) / 0.2``.
 
-        Parameters:
-            ta: Air temperature [°C]
-            wbgt: Wet Bulb Globe Temperature [°C]
+        When ``ta < 20`` and the derived ``tg > ta``, falls back to
+        ``wbgt`` as Tg.
 
-        Returns:
-            Globe Temperature (tg) [°C]
+        Returns
+        -------
+        float or numpy.ndarray
+            Globe temperature [°C]; also stored on ``self.tg``.
         """
         tw = wet_bulb_tmp(self.ta, self.rh)
         tg = (self.wbgt - (0.7 * tw) - (0.1 * self.ta)) / 0.2
@@ -99,40 +141,47 @@ class ThermalComfort:
     def calculate_mrt_from_globe_temperature(
         self, d=0.15, emissivity=0.95, standard="Mixed Convection"
     ):
-        """
-        Calculate Mean Radiant Temperature from Globe Temperature (Tg) using pythermalcomfort library.
-            Reference:  ISO 7726 MRT
-                        Thorsson et al. (2007) Different methods for estimating the mean radiant temperature in an outdoor urban setting.
-                            . Variables at the height Tg was measured
+        """Compute mean radiant temperature from globe temperature.
 
-        Parameters:
-            ta: Air temperature [°C]
-            tg: Globe temperature [°C]
-            ws: Wind Speed [m/s]
+        Uses :func:`pythermalcomfort.utilities.mean_radiant_tmp`
+        (ISO 7726 / Thorsson et al. 2007). Operates on ``self.tg``,
+        ``self.ta``, and ``self.ws``.
 
-        Returns:
-            Mean Radiant Temperature (mrt) [°C]
+        Parameters
+        ----------
+        d :
+            Globe diameter [m] (default 0.15).
+        emissivity :
+            Globe emissivity (default 0.95).
+        standard :
+            Convection standard string for pythermalcomfort
+            (default ``"Mixed Convection"``).
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Mean radiant temperature [°C]; also stored on ``self.mrt``.
         """
         self.mrt = mean_radiant_tmp(self.tg, self.ta, self.ws, d, emissivity, standard)
         return self.mrt
 
     # -------------------- UTCI Calculation --------------------
     def calculate_utci_pythermalcomfort(self):
+        """Compute UTCI and stress category via pythermalcomfort.
+
+        Uses 10 m wind speed (floored at 0.5 m/s). Requires ``self.mrt``.
+
+        Returns
+        -------
+        tuple
+            ``(utci, category)`` where ``utci`` is rounded to 2 decimals
+            [°C] and ``category`` is the stress category string(s).
+
+        Raises
+        ------
+        ValueError
+            If ``self.mrt`` is ``None``.
         """
-        Calculate UTCI with pythermalcomfort.
-            Reference:  Bröde, Peter, et al. "Deriving the operational procedure for the Universal Thermal Climate Index (UTCI)."
-                        International journal of biometeorology 56.3 (2012): 481-494.
-
-        Parameters:
-            ta: Air temperature [°C]
-            wbgt: Wet Bulb Globe Temperature [°C]
-            ws: Wind Speed [m/s]
-            rh: Relative Humidity [%]
-
-        Returns:
-            UTCI [°C] and Stress Category
-        """
-
         if self.mrt is None:
             raise ValueError("mrt is None")
 
@@ -149,18 +198,23 @@ class ThermalComfort:
 
     # -------------------- Utility Functions --------------------
     def convert_wind_speed_to_10m(self, z_0=0.1):
-        """
-        Convert Wind Speed measured at a certain height to 10m (required for the calculation of UTCI) using the logarithmic wind profile.
-            Reference:  Stull, R.B. (1988) An Introduction to Boundary Layer Meteorology. Springer.
-                        Davenport, Alan G., et al. "Estimating the roughness of cities and sheltered country." Preprints, 12th Conf. on Applied Climatology, Asheville, NC, Amer. Meteor. Soc. Vol. 96. 2000.
-                        Stewart, Ian D., and Tim R. Oke. "Local climate zones for urban temperature studies." Bulletin of the American Meteorological Society 93.12 (2012): 1879-1900.
-        Parameters:
-            ws: Wind Speed [m/s]
-            height: Height of measured wind speed [m]. Default: 3.5 for Walter
-            z_0: surface roughness length (m). Default 0.1 (roughly open)
+        """Convert wind speed from measurement height to 10 m (log profile).
 
-        Returns:
-            Wind Speed at height 10m [m/s]
+        Parameters
+        ----------
+        z_0 :
+            Surface roughness length [m] (default 0.1, roughly open terrain).
+
+        Returns
+        -------
+        float or numpy.ndarray
+            Wind speed at 10 m [m/s]. Returns ``self.ws`` unchanged if
+            ``self.height == 10``.
+
+        Notes
+        -----
+        Logarithmic profile after Stull (1988); roughness guidance from
+        Davenport et al. (2000) and Stewart & Oke (2012).
         """
         if self.height != 10:
             ws_10m = self.ws * (math.log(10 / z_0) / math.log(self.height / z_0))

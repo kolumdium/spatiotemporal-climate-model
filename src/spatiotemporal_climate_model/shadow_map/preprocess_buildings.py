@@ -1,5 +1,4 @@
-"""
-Build the buildings source dataset (BUILDINGS_PATH, buildings_geometry.fgb)
+"""Build the buildings source dataset (BUILDINGS_PATH, buildings_geometry.fgb)
 from raw CityGML (.gml) building files. Buildings are preprocessed before use.
 
 Source data: Sachsen-Anhalt Geodatenportal (LVermGeo)
@@ -38,18 +37,34 @@ def build_buildings_dataset(
     output_path: Path | None = None,
     original_buildings_path: Path | None = None,
 ):
-    """
-    # Commented because the original buildings file is already in .fgb format
+    """Write preprocessed building footprints FlatGeobuf from the original file.
 
-    parsed = [
-        extract_building_information(os.path.join(input_folder, f))
-        for f in os.listdir(input_folder)
-        if f.endswith(".gml")
-    ]
-    parsed = [gdf for gdf in parsed if gdf is not None and not gdf.empty]
-    if not parsed:
-        logger.warning("No building information extracted from any file.")
-        return
+    Currently reads :attr:`Settings.original_buildings_path` (or
+    ``original_buildings_path``), groups height parts via
+    :func:`group_buildings_from_height`, reprojects to
+    :data:`~.config.SOURCE_CRS`, and writes FlatGeobuf.
+
+    Parameters
+    ----------
+    input_folder :
+        Unused legacy parameter (CityGML folder path). Kept for API
+        compatibility; GML parsing is commented out.
+    output_path :
+        Destination FlatGeobuf. Defaults to :attr:`Settings.buildings_path`.
+    original_buildings_path :
+        Source FlatGeobuf before height grouping. Defaults to
+        :attr:`Settings.original_buildings_path`.
+
+    Returns
+    -------
+    None
+        Side effect: writes ``output_path``.
+
+    Notes
+    -----
+    CityGML ``.gml`` parsing via :func:`extract_building_information` is
+    retained for reference but not used: the original buildings file is
+    already available as FlatGeobuf.
     """
     settings = get_settings()
     output_path = Path(output_path) if output_path else settings.buildings_path
@@ -59,7 +74,6 @@ def build_buildings_dataset(
         else settings.original_buildings_path
     )
 
-    # merged = gpd.GeoDataFrame(pd.concat(parsed, ignore_index=True), crs=_SOURCE_CRS_GML)
     logger.info("Reading original buildings from {path}", path=original_buildings_path)
     buildings = gpd.read_file(original_buildings_path)
     merged = group_buildings_from_height(buildings)
@@ -71,6 +85,20 @@ def build_buildings_dataset(
 
 
 def extract_building_information(file_path):
+    """Parse a CityGML building file into a GeoDataFrame of parts.
+
+    Parameters
+    ----------
+    file_path :
+        Path to a ``.gml`` CityGML file.
+
+    Returns
+    -------
+    geopandas.GeoDataFrame
+        Columns ``building_id``, ``height``, ``geometry`` in
+        :data:`~.config.LOCAL_METRIC_CRS` (ETRS89 / UTM 32N). One row per
+        valid ground-floor polygon part.
+    """
     root = etree.parse(file_path).getroot()
     building_ids, heights, geometries = [], [], []
 
@@ -102,10 +130,23 @@ def extract_building_information(file_path):
 
 
 def group_buildings_from_height(gdf):
-    """
-    1. Round building height to the nearest 0.5m.
-    2. Dissolve polygons sharing the same building ID and rounded height.
-    3. Assign a fresh, unique building_id per resulting polygon.
+    """Dissolve co-located building parts that share rounded height.
+
+    Steps:
+
+    1. Round building height to the nearest 0.5 m.
+    2. Dissolve polygons sharing the same ``building_id`` and rounded height.
+    3. Explode multi-parts and assign a fresh sequential ``building_id``.
+
+    Parameters
+    ----------
+    gdf :
+        GeoDataFrame with ``building_id``, ``height``, and ``geometry``.
+
+    Returns
+    -------
+    geopandas.GeoDataFrame
+        One row per dissolved polygon with unique ``building_id``.
     """
     gdf = gdf.copy()
     gdf["height"] = (gdf["height"] / 0.5).round() * 0.5
