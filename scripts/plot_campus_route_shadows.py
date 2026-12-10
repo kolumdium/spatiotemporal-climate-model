@@ -17,6 +17,7 @@ import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import osmnx as ox
 from matplotlib.colors import to_rgb
+from matplotlib.lines import Line2D
 from shapely.geometry import LineString, MultiLineString, box
 
 from spatiotemporal_climate_model.shadow_map import compute_shadow_ratio
@@ -246,10 +247,8 @@ def plot_campus_route(
     ax.set_title("Shadow Coverage on Walking Route", fontsize=13, pad=10)
     ax.legend(
         handles=[
-            plt.Line2D(
-                [0], [0], color=_SUN, lw=3, label=f"Route in sun ({sun_pct:.1f}%)"
-            ),
-            plt.Line2D(
+            Line2D([0], [0], color=_SUN, lw=3, label=f"Route in sun ({sun_pct:.1f}%)"),
+            Line2D(
                 [0],
                 [0],
                 color=_SHADOW_ROUTE,
@@ -263,7 +262,7 @@ def plot_campus_route(
                 alpha=0.4,
                 label="Building",
             ),
-            plt.Line2D([0], [0], color=_STREET, lw=1.2, label="Street / way"),
+            Line2D([0], [0], color=_STREET, lw=1.2, label="Street / way"),
         ],
         title="Shadow analysis",
         loc="lower right",

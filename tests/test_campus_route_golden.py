@@ -6,7 +6,7 @@ Pre-fork reference (30 Jun 2026 13:30 Europe/Berlin, buildings only):
 
 from __future__ import annotations
 
-import sys
+import importlib.util
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -30,9 +30,24 @@ CAMPUS_START = {"lat": 52.13903912415957, "lon": 11.645740367527532}
 CAMPUS_END = {"lat": 52.141256491832245, "lon": 11.655018884942024}
 CAMPUS_DT_LOCAL = datetime(2026, 6, 30, 13, 30, tzinfo=ZoneInfo("Europe/Berlin"))
 
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+_PLOT_SCRIPT = _REPO_ROOT / "scripts" / "plot_campus_route_shadows.py"
+
 # Pre-fork bench targets (allow small OSM / geometry drift).
 _BENCH_LENGTH_M = 848.0
 _BENCH_SHADOW_RATIO = 0.296
+
+
+def _load_plot_campus_route():
+    """Load ``plot_campus_route`` from the demo script without treating scripts/ as a package."""
+    spec = importlib.util.spec_from_file_location(
+        "plot_campus_route_shadows", _PLOT_SCRIPT
+    )
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"cannot load plot script: {_PLOT_SCRIPT}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.plot_campus_route
 
 
 @skip_no_buildings
@@ -58,11 +73,7 @@ def test_campus_route_matches_prefork_shadow_ratio():
 
 @skip_no_buildings
 def test_campus_route_plot_writes_png(tmp_path):
-    repo_root = Path(__file__).resolve().parents[1]
-    if str(repo_root) not in sys.path:
-        sys.path.insert(0, str(repo_root))
-    from scripts.plot_campus_route_shadows import plot_campus_route
-
+    plot_campus_route = _load_plot_campus_route()
     out = tmp_path / "campus_route_shadows.png"
     result = plot_campus_route(out, buffer_m=50.0, buildings_only=True)
     assert out.exists()
