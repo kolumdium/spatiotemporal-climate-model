@@ -17,10 +17,9 @@ from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]
 from shapely.geometry import Polygon
 
 from spatiotemporal_climate_model.shadow_map.config import (
-    BUILDINGS_PATH,
     LOCAL_METRIC_CRS,
-    ORIGINAL_BUILDINGS_PATH,
     SOURCE_CRS,
+    get_settings,
 )
 
 # CityGML building models from the LVermGeo portal are delivered in ETRS89 / UTM 32N.
@@ -32,7 +31,11 @@ NS = {
 }
 
 
-def build_buildings_dataset(input_folder: str | Path, output_path=BUILDINGS_PATH):
+def build_buildings_dataset(
+    input_folder: str | Path | None = None,
+    output_path: Path | None = None,
+    original_buildings_path: Path | None = None,
+):
     """
     # Commented because the original buildings file is already in .fgb format
 
@@ -46,9 +49,16 @@ def build_buildings_dataset(input_folder: str | Path, output_path=BUILDINGS_PATH
         print("No building information extracted from any file.")
         return
     """
+    settings = get_settings()
+    output_path = Path(output_path) if output_path else settings.buildings_path
+    original_buildings_path = (
+        Path(original_buildings_path)
+        if original_buildings_path
+        else settings.original_buildings_path
+    )
 
     # merged = gpd.GeoDataFrame(pd.concat(parsed, ignore_index=True), crs=_SOURCE_CRS_GML)
-    buildings = gpd.read_file(ORIGINAL_BUILDINGS_PATH)
+    buildings = gpd.read_file(original_buildings_path)
     merged = group_buildings_from_height(buildings)
     merged = merged[["building_id", "height", "geometry"]].to_crs(SOURCE_CRS)
 
@@ -111,5 +121,6 @@ def group_buildings_from_height(gdf):
 
 
 if __name__ == "__main__":
-    print(ORIGINAL_BUILDINGS_PATH.absolute())
-    build_buildings_dataset(input_folder=ORIGINAL_BUILDINGS_PATH)
+    settings = get_settings()
+    print(settings.original_buildings_path)
+    build_buildings_dataset()

@@ -21,15 +21,21 @@ import geopandas as gpd
 
 from spatiotemporal_climate_model.shadow_map.config import (
     LOCAL_METRIC_CRS,
-    ORIGINAL_TREES_PATH,
     SOURCE_CRS,
-    TREES_PATH,
+    get_settings,
 )
 
 
 def build_trees_dataset(
-    original_tree_path: str | Path = ORIGINAL_TREES_PATH, output_path=TREES_PATH
+    original_tree_path: str | Path | None = None,
+    output_path: str | Path | None = None,
 ):
+    settings = get_settings()
+    original_tree_path = (
+        Path(original_tree_path) if original_tree_path else settings.original_trees_path
+    )
+    output_path = Path(output_path) if output_path else settings.trees_path
+
     trees = gpd.read_file(original_tree_path)
     trees = trees.rename(columns={"Baumhoehe": "height", "baumnummer": "tree_id"})
 

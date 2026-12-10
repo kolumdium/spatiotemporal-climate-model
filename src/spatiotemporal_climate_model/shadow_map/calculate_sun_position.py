@@ -9,8 +9,8 @@ from spatiotemporal_climate_model.shadow_map.config import (
     ALT_MIN,
     LAT,
     LON,
-    SUN_POSITION_GRID_PATH,
     YEAR,
+    get_settings,
 )
 
 
@@ -79,11 +79,13 @@ def build_sun_position_grid(
     lat: float = LAT,
     lon: float = LON,
     year: int = YEAR,
-    output_path=SUN_POSITION_GRID_PATH,
+    output_path=None,
 ) -> list[tuple[int, int]]:
     # Create a dict to store 1°/1° grid sun position table
     # Key: azimuth and altitude rounded to nearest 1°
     # Value: list of all pairs (az, alt) that fall in this range
+    if output_path is None:
+        output_path = get_settings().sun_position_grid_path
     positions = sample_year_positions(lat, lon, year)
     grid_sun_position_table: dict[tuple[int, int], list[tuple[float, float, str]]] = (
         defaultdict(list)

@@ -7,6 +7,9 @@ Sun positions are independent of each other, so they are computed in parallel
 in separate processes (GEOS polygon unions are CPU bound).
 """
 
+from __future__ import annotations
+
+import argparse
 import os
 import pickle
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -22,11 +25,7 @@ from rich.progress import (
     TimeRemainingColumn,
 )
 
-from spatiotemporal_climate_model.shadow_map.config import (
-    BUILDINGS_PATH,
-    PRECOMPUTED_SHADOWS_DIR,
-    SUN_POSITION_GRID_PATH,
-)
+from spatiotemporal_climate_model.shadow_map.config import get_settings
 from spatiotemporal_climate_model.shadow_map.shadow_geometry import calculate_shadow
 
 # Set once per worker process by _init_worker so the buildings are not
@@ -34,6 +33,9 @@ from spatiotemporal_climate_model.shadow_map.shadow_geometry import calculate_sh
 _WORKER_BUILDINGS: gpd.GeoDataFrame | None = None
 
 console = Console(stderr=True)
+
+# Submit futures in batches to avoid holding ~10k Future objects at once.
+_SUBMIT_CHUNK = 256
 
 
 def _init_worker(buildings: gpd.GeoDataFrame):
@@ -52,23 +54,50 @@ def _compute_and_store(az: int, alt: int, output_path: Path) -> tuple[int, int]:
     return az, alt
 
 
+def _apply_shard(
+    sun_positions: list[tuple[int, int]],
+    shard_index: int | None,
+    shard_count: int | None,
+) -> list[tuple[int, int]]:
+    if shard_count is None:
+        return sun_positions
+    if shard_index is None:
+        raise ValueError("shard_index is required when shard_count is set")
+    if not 0 <= shard_index < shard_count:
+        raise ValueError(
+            f"shard_index must be in [0, {shard_count}), got {shard_index}"
+        )
+    return [p for i, p in enumerate(sun_positions) if i % shard_count == shard_index]
+
+
 def precompute_shadows(
     buildings: gpd.GeoDataFrame,
     sun_positions: list[tuple[int, int]],
     max_workers: int | None = None,
+    output_dir: Path | None = None,
+    shard_index: int | None = None,
+    shard_count: int | None = None,
 ):
-    PRECOMPUTED_SHADOWS_DIR.mkdir(parents=True, exist_ok=True)
+    output_dir = (
+        Path(output_dir) if output_dir else get_settings().precomputed_shadows_dir
+    )
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    sun_positions = _apply_shard(sun_positions, shard_index, shard_count)
 
     todo = []
     for az, alt in sun_positions:
-        output_path = PRECOMPUTED_SHADOWS_DIR / f"shadow_az_{az}_alt_{alt}.parquet"
-        if output_path.exists():  # if file exist already, it doesnt compute again -> TODO: check the bbox coverage requested and already computed
+        output_path = output_dir / f"shadow_az_{az}_alt_{alt}.parquet"
+        # Skip existing files; TODO: also check bbox coverage of stored vs requested.
+        if output_path.exists():
             continue
         todo.append((az, alt, output_path))
 
     console.print(
         f"{len(todo)}/{len(sun_positions)} shadows to compute "
-        f"({len(sun_positions) - len(todo)} already exist)."
+        f"({len(sun_positions) - len(todo)} already exist)"
+        + (f" [shard {shard_index}/{shard_count}]" if shard_count is not None else "")
+        + "."
     )
     if not todo:
         return
@@ -89,23 +118,79 @@ def precompute_shadows(
         ) as pool,
     ):
         task_id = progress.add_task("Precomputing shadows", total=len(todo))
-        futures = [
-            pool.submit(_compute_and_store, az, alt, path) for az, alt, path in todo
-        ]
-        for future in as_completed(futures):
-            future.result()  # re-raises worker exceptions
-            progress.advance(task_id)
+        for start in range(0, len(todo), _SUBMIT_CHUNK):
+            chunk = todo[start : start + _SUBMIT_CHUNK]
+            futures = [
+                pool.submit(_compute_and_store, az, alt, path)
+                for az, alt, path in chunk
+            ]
+            for future in as_completed(futures):
+                future.result()  # re-raises worker exceptions
+                progress.advance(task_id)
+
+
+def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="Precompute building shadow parquets")
+    p.add_argument(
+        "--max-workers",
+        type=int,
+        default=None,
+        help="Process pool size (default: CPU count)",
+    )
+    p.add_argument(
+        "--output-dir",
+        type=Path,
+        default=None,
+        help="Output directory (default: SCM_PRECOMPUTED_SHADOWS_DIR or ./precomputed_shadows)",
+    )
+    p.add_argument(
+        "--buildings",
+        type=Path,
+        default=None,
+        help="Buildings FlatGeobuf (default: SCM_DATA_DIR/buildings_geometry.fgb)",
+    )
+    p.add_argument(
+        "--sun-grid",
+        type=Path,
+        default=None,
+        help="Pickled sun-position grid (default: SCM_DATA_DIR/grid_sun_pos.pkl)",
+    )
+    p.add_argument(
+        "--shard-index",
+        type=int,
+        default=None,
+        help="0-based shard index for SLURM array jobs",
+    )
+    p.add_argument(
+        "--shard-count",
+        type=int,
+        default=None,
+        help="Total number of shards (keep every N-th sun position)",
+    )
+    return p.parse_args(argv)
 
 
 if __name__ == "__main__":
+    args = _parse_args()
+    settings = get_settings()
+    buildings_path = args.buildings or settings.buildings_path
+    sun_grid_path = args.sun_grid or settings.sun_position_grid_path
+
     console.print("Loading Buildings ...")
-    buildings = gpd.read_file(BUILDINGS_PATH)
+    buildings = gpd.read_file(buildings_path)
     console.print(f"\t{len(buildings)} buildings loaded, CRS: {buildings.crs}")
 
     console.print("Loading Sun Position List ...")
-    with open(SUN_POSITION_GRID_PATH, "rb") as f:
+    with open(sun_grid_path, "rb") as f:
         list_sun_pos = pickle.load(f)  # noqa: S301 - file is generated by this project
 
     console.print(f"\t{len(list_sun_pos)} sun positions to compute")
 
-    precompute_shadows(buildings, list_sun_pos)
+    precompute_shadows(
+        buildings,
+        list_sun_pos,
+        max_workers=args.max_workers,
+        output_dir=args.output_dir,
+        shard_index=args.shard_index,
+        shard_count=args.shard_count,
+    )

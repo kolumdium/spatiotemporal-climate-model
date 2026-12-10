@@ -1,6 +1,5 @@
 import math
 from datetime import timedelta, timezone
-from pathlib import Path
 
 import geopandas as gpd
 import matplotlib.patches as mpatches
@@ -9,13 +8,14 @@ from matplotlib.animation import FuncAnimation
 from matplotlib.collections import Collection
 from suncalc import get_position
 
-# ---------------------------------------------------------------------------
-# Constants
-# ---------------------------------------------------------------------------
-LAT = 52.13896498167249
-LON = 11.645601397328756
-SHADOW_DIR = Path("./precomputed_shadows")
-ALT_MIN = 2
+from spatiotemporal_climate_model.shadow_map.config import (
+    ALT_MIN,
+    LAT,
+    LON,
+    get_settings,
+)
+
+SHADOW_DIR = get_settings().precomputed_shadows_dir
 
 
 def deg(radians: float) -> float:

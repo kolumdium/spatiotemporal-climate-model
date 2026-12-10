@@ -9,15 +9,20 @@ _M_PER_DEG_LON = 111320 * np.cos(_LAT_RAD)
 _M_PER_DEG_LAT = 110540
 
 
-def _project_shadows_vectorized(geoms, heights, ox, oy):
+def _project_shadows_vectorized(geoms, heights, ox, oy, *, union_parts: bool = False):
     """
-    Build one shadow polygon per input polygon, vectorized over *all* features.
+    Build one shadow geometry per input polygon, vectorized over *all* features.
 
     The shadow of an extruded footprint is the union of
       - the footprint,
       - the footprint translated by (ox, oy) * height,
       - one parallelogram per footprint edge sweeping from the edge to its
         translated copy.
+
+    By default parts are stored as a GeometryCollection without a topological
+    union (fast; overlapping MultiPolygons would be invalid). Pass
+    ``union_parts=True`` to dissolve parts per feature (slow, used for
+    equivalence checks / legacy single-polygon output).
 
     geoms   : array-like of shapely Polygons (only the exterior ring is used)
     heights : (n,) array of feature heights in metres
@@ -47,7 +52,7 @@ def _project_shadows_vectorized(geoms, heights, ox, oy):
         np.stack([p0, p1, p1 + quad_offset, p0 + quad_offset], axis=1)
     )  # (m, 4, 2)
 
-    # Group all parts by owning feature and union each group.
+    # Group all parts by owning feature.
     parts = np.concatenate([
         np.asarray(footprints),
         np.asarray(shifted_footprints),
@@ -60,12 +65,25 @@ def _project_shadows_vectorized(geoms, heights, ox, oy):
 
     result = np.empty(n, dtype=object)
     for k in range(n):
-        result[k] = shapely.union_all(parts[bounds[k] : bounds[k + 1]])
+        chunk = parts[bounds[k] : bounds[k + 1]]
+        if union_parts:
+            result[k] = shapely.union_all(chunk)
+        elif len(chunk) == 1:
+            result[k] = chunk[0]
+        else:
+            # GeometryCollection allows overlapping parts; MultiPolygon does not.
+            result[k] = shapely.geometrycollections(chunk)
     return result
 
 
 def calculate_shadow(
-    features: gpd.GeoDataFrame, az_deg: float, alt_deg: float, id_col: str
+    features: gpd.GeoDataFrame,
+    az_deg: float,
+    alt_deg: float,
+    id_col: str,
+    *,
+    union_parts: bool = False,
+    dissolve: bool | None = None,
 ) -> gpd.GeoDataFrame:
     """
     Project shadows for every feature in features for a given sun position.
@@ -74,12 +92,14 @@ def calculate_shadow(
         features: GeoDataFrame with columns [id_col, "height", "geometry"].
                   Works identically for buildings or trees.
         az_deg, alt_deg: sun position, in degrees.
-        id_col: name of the identifier column to dissolve shadow pieces by
-                (a feature may be split across multiple polygon parts that
-                must be reunited into a single shadow).
+        id_col: name of the identifier column.
+        union_parts: if True, topologically union extrusion pieces per feature
+            (slow). Default False stores a GeometryCollection of parts; callers
+            that need clean coverage should union at use time (e.g. ShadowMap).
+        dissolve: if True, merge rows that share ``id_col``. if None (default),
+            dissolve only when ``id_col`` has duplicates.
 
-    Returns a GeoDataFrame with columns [id_col, "height", "geometry"],
-    one dissolved shadow polygon per feature.
+    Returns a GeoDataFrame with columns [id_col, "height", "geometry"].
     """
     if features.empty:
         return gpd.GeoDataFrame(
@@ -98,6 +118,7 @@ def calculate_shadow(
         heights.astype(float),
         dx_per_m,
         dy_per_m,
+        union_parts=union_parts,
     )
 
     shadows = gpd.GeoDataFrame(
@@ -108,11 +129,17 @@ def calculate_shadow(
         },
         crs=features.crs,
     )
-    return _dissolve_by_id(shadows, id_col)
+
+    if dissolve is None:
+        # bool(): pandas stubs type nunique comparisons loosely (Series | bool).
+        dissolve = bool(features[id_col].nunique() != len(features))
+    if dissolve:
+        return _dissolve_by_id(shadows, id_col)
+    return shadows
 
 
 def _dissolve_by_id(shadows: gpd.GeoDataFrame, id_col: str) -> gpd.GeoDataFrame:
     """Merge shadow pieces that belong to the same feature id into one polygon."""
     gdf = shadows.dissolve(by=id_col, aggfunc={"height": "first"})
-    gdf.index.name = "building_id"
+    gdf.index.name = id_col
     return gpd.GeoDataFrame(gdf.reset_index())

@@ -1,3 +1,18 @@
+"""Shadow-map configuration: geographic constants and resolvable data paths.
+
+Data paths default to the package ``data/`` directory (independent of CWD).
+Override with environment variables:
+
+- ``SCM_DATA_DIR`` — directory with buildings/trees/sun-grid files
+- ``SCM_PRECOMPUTED_SHADOWS_DIR`` — directory for precomputed shadow parquets
+  (default: ``./precomputed_shadows`` under the current working directory)
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 # Coordinates Magdeburg and reference year
@@ -12,21 +27,81 @@ ALT_MIN = 2
 SOURCE_CRS = "EPSG:4326"  # lon/lat, used for all stored geometry files
 LOCAL_METRIC_CRS = "EPSG:25832"  # ETRS89 / UTM 32N, used for length/area math
 
-# Data paths
-DATA_DIR = Path("./src/spatiotemporal_climate_model/shadow_map/data")
-PRECOMPUTED_SHADOWS_DIR = Path("./precomputed_shadows")
-BUILDINGS_PATH = DATA_DIR / "buildings_geometry.fgb"
-ORIGINAL_BUILDINGS_PATH = DATA_DIR / "buildings_geometry_original.fgb"
-TREES_PATH = DATA_DIR / "trees_geometry.fgb"
-ORIGINAL_TREES_PATH = DATA_DIR / "trees_geometry_original.fgb"
-MERGED_BUILDINGS_AND_TREES_PATH = DATA_DIR / "merged_buildings_and_trees.fgb"
-
-
-# Pickled list of (azimuth, altitude) pairs that actually occur above
-# the horizon over one year at (LAT, LON). This is the set of
-# precomputed shadow maps; see sun_position.py.
-SUN_POSITION_GRID_PATH = DATA_DIR / "grid_sun_pos.pkl"
-
 # Routing defaults
 WALK_SPEED_KPH_DEFAULT = 5.0
 EDGE_BBOX_BUFFER_M = 50
+
+_PACKAGE_DIR = Path(__file__).resolve().parent
+_DEFAULT_DATA_DIR = _PACKAGE_DIR / "data"
+
+
+@dataclass(frozen=True)
+class Settings:
+    data_dir: Path
+    precomputed_shadows_dir: Path
+
+    @property
+    def buildings_path(self) -> Path:
+        return self.data_dir / "buildings_geometry.fgb"
+
+    @property
+    def original_buildings_path(self) -> Path:
+        return self.data_dir / "buildings_geometry_original.fgb"
+
+    @property
+    def trees_path(self) -> Path:
+        return self.data_dir / "trees_geometry.fgb"
+
+    @property
+    def original_trees_path(self) -> Path:
+        return self.data_dir / "trees_geometry_original.fgb"
+
+    @property
+    def merged_buildings_and_trees_path(self) -> Path:
+        return self.data_dir / "merged_buildings_and_trees.fgb"
+
+    @property
+    def sun_position_grid_path(self) -> Path:
+        return self.data_dir / "grid_sun_pos.pkl"
+
+
+def _path_from_env(name: str, default: Path) -> Path:
+    raw = os.environ.get(name)
+    return Path(raw).expanduser().resolve() if raw else default.resolve()
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return path settings from env (cached). Call ``clear_settings_cache`` in tests."""
+    return Settings(
+        data_dir=_path_from_env("SCM_DATA_DIR", _DEFAULT_DATA_DIR),
+        precomputed_shadows_dir=_path_from_env(
+            "SCM_PRECOMPUTED_SHADOWS_DIR",
+            Path.cwd() / "precomputed_shadows",
+        ),
+    )
+
+
+def clear_settings_cache() -> None:
+    """Drop cached settings so the next ``get_settings()`` re-reads the environment."""
+    get_settings.cache_clear()
+
+
+# Backward-compatible module-level path names (resolved lazily via __getattr__).
+_PATH_ATTRS = {
+    "DATA_DIR": "data_dir",
+    "PRECOMPUTED_SHADOWS_DIR": "precomputed_shadows_dir",
+    "BUILDINGS_PATH": "buildings_path",
+    "ORIGINAL_BUILDINGS_PATH": "original_buildings_path",
+    "TREES_PATH": "trees_path",
+    "ORIGINAL_TREES_PATH": "original_trees_path",
+    "MERGED_BUILDINGS_AND_TREES_PATH": "merged_buildings_and_trees_path",
+    "SUN_POSITION_GRID_PATH": "sun_position_grid_path",
+}
+
+
+def __getattr__(name: str):
+    attr = _PATH_ATTRS.get(name)
+    if attr is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    return getattr(get_settings(), attr)

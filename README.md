@@ -143,9 +143,12 @@ The modules form a regular Python subpackage and import one another by their
 full package path, e.g.
 `from spatiotemporal_climate_model.shadow_map.config import ...`.
 
-**Run all `task` commands from the repository root.** The paths in `config.py`
-(`DATA_DIR`, `PRECOMPUTED_SHADOWS_DIR`, ...) are relative to the current working directory
-and assume the repository root.
+**Data paths** are resolved by `get_settings()` in `config.py`:
+
+- `SCM_DATA_DIR` — buildings/trees/sun-grid files (default: package `shadow_map/data/`, CWD-independent)
+- `SCM_PRECOMPUTED_SHADOWS_DIR` — precomputed shadow parquets (default: `./precomputed_shadows` under the process CWD)
+
+Module aliases like `BUILDINGS_PATH` still work and follow those settings.
 
 ### 3.2 Installation
 
@@ -169,6 +172,10 @@ task preprocess       # data/*_original.fgb -> data/buildings_geometry.fgb and d
 task preprocess:shadows
 # -> precomputed_shadows/shadow_az_{az}_alt_{alt}.parquet, one file per
 #    grid cell.
+#
+# Optional CLI (also used for SLURM sharding):
+# uv run python -m spatiotemporal_climate_model.shadow_map.precompute_shadows \
+#   --max-workers 16 --shard-index 0 --shard-count 8
 ```
 
 #### 3.3.3 Tests

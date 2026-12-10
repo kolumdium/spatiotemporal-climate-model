@@ -70,11 +70,12 @@ def test_calculate_shadow_extends_footprint():
 
 
 @skip_no_buildings
-def test_precompute_shadows(tmp_path, monkeypatch):
-    monkeypatch.setattr(precompute_shadows, "PRECOMPUTED_SHADOWS_DIR", tmp_path)
+def test_precompute_shadows(tmp_path):
     buildings = _load_buildings(5)
     sun_positions = [(90, 45), (180, 30)]
-    precompute_shadows.precompute_shadows(buildings, sun_positions, max_workers=1)
+    precompute_shadows.precompute_shadows(
+        buildings, sun_positions, max_workers=1, output_dir=tmp_path
+    )
     assert len(list(tmp_path.glob("shadow_*.parquet"))) == 2
 
 

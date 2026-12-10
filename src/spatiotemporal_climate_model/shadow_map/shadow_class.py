@@ -1,15 +1,14 @@
 import os
+from pathlib import Path
 
 import geopandas as gpd
 import pandas as pd
 from shapely.geometry import box
 
 from spatiotemporal_climate_model.shadow_map.config import (
-    BUILDINGS_PATH,
     LOCAL_METRIC_CRS,
-    PRECOMPUTED_SHADOWS_DIR,
     SOURCE_CRS,
-    TREES_PATH,
+    get_settings,
 )
 from spatiotemporal_climate_model.shadow_map.geo_utils import (
     reproject_gdf,
@@ -25,15 +24,20 @@ class MissingShadowFileError(Exception):
 class ShadowMap:
     def __init__(
         self,
-        shadow_dir=PRECOMPUTED_SHADOWS_DIR,
-        buildings_path=BUILDINGS_PATH,
-        trees_path=TREES_PATH,
+        shadow_dir=None,
+        buildings_path=None,
+        trees_path=None,
         metric_crs=LOCAL_METRIC_CRS,
         source_crs=SOURCE_CRS,
     ):
-        self.shadow_dir = shadow_dir
-        self.buildings_path = buildings_path
-        self.trees_path = trees_path
+        settings = get_settings()
+        self.shadow_dir = (
+            Path(shadow_dir) if shadow_dir else settings.precomputed_shadows_dir
+        )
+        self.buildings_path = (
+            Path(buildings_path) if buildings_path else settings.buildings_path
+        )
+        self.trees_path = Path(trees_path) if trees_path else settings.trees_path
         self.metric_crs = metric_crs
         self.source_crs = source_crs
 
@@ -81,7 +85,7 @@ class ShadowMap:
         bbox: tuple[float, float, float, float],
         id_col="building_id",
     ):
-        """Precomputed file if it covers bbox, else compute on the fly from BUILDINGS_PATH."""
+        """Precomputed file if it covers bbox, else compute on the fly from buildings_path."""
         path = self._precomputed_path(az_key, alt_key)
         shadows = None
 
@@ -100,15 +104,13 @@ class ShadowMap:
             return None
         return reproject_gdf(shadows, self.metric_crs)
 
-    def _precomputed_path(self, az_key: int, alt_key: int) -> str:
-        return os.path.join(
-            self.shadow_dir, f"shadow_az_{az_key}_alt_{alt_key}.parquet"
-        )
+    def _precomputed_path(self, az_key: int, alt_key: int) -> Path:
+        return self.shadow_dir / f"shadow_az_{az_key}_alt_{alt_key}.parquet"
 
     def _get_tree_shadows_metric(
         self, az_key: int, alt_key: int, bbox: tuple[float, float, float, float]
     ):
-        """Trees are not precomputed -> always compute on the fly from TREES_PATH."""
+        """Trees are not precomputed -> always compute on the fly from trees_path."""
         trees = gpd.read_file(self.trees_path, bbox=bbox)
         if trees.empty:
             return None
