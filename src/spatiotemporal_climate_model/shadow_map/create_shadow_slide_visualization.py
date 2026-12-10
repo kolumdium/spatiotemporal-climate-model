@@ -4,6 +4,7 @@ from datetime import timedelta, timezone
 import geopandas as gpd
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
+from loguru import logger
 from matplotlib.animation import FuncAnimation
 from matplotlib.collections import Collection
 from suncalc import get_position
@@ -36,14 +37,21 @@ def compute_day_positions(start, end, step_minutes):
 
         az_key = round(az)
         alt_key = round(alt)
-        print(f"Alt key: {alt_key} | Current time: {current}")
+        logger.debug(
+            "Sun sample alt_key={alt} time={time}",
+            alt=alt_key,
+            time=current,
+        )
 
         if alt >= ALT_MIN:
             file_path = SHADOW_DIR / f"shadow_az_{az_key}_alt_{alt_key}.parquet"
 
             if not file_path.exists():
-                print(
-                    f"  [MISSING] {current.strftime('%H:%M')} → az={az_key} alt={alt_key}"
+                logger.warning(
+                    "Missing shadow map {time} → az={az} alt={alt}",
+                    time=current.strftime("%H:%M"),
+                    az=az_key,
+                    alt=alt_key,
                 )
             else:
                 positions.append({
@@ -62,7 +70,7 @@ def compute_day_positions(start, end, step_minutes):
 def create_shadow_slide(
     buildings, positions, file_path, interval_ms=0, figsize=(12, 10)
 ):
-    print("Pre loading shadow maps")
+    logger.info("Pre-loading shadow maps for {n} positions", n=len(positions))
     cache: dict[str, gpd.GeoDataFrame | None] = {}
     missing = []
 
@@ -75,9 +83,9 @@ def create_shadow_slide(
             cache[key] = None
 
     loaded = sum(1 for v in cache.values() if v is not None)
-    print(f"Loaded: {loaded} shadow maps")
+    logger.info("Loaded {loaded} shadow maps", loaded=loaded)
     if missing:
-        print(f"Missing: {len(missing)}")
+        logger.warning("Missing {n} shadow maps", n=len(missing))
 
     bounds = buildings.total_bounds
     pad = (bounds[2] - bounds[0]) * 0.1  # %10 padding
@@ -175,9 +183,9 @@ def create_shadow_slide(
         repeat=True,
     )
 
-    print(f"Saving animation to {file_path}")
+    logger.info("Saving animation to {path}", path=file_path)
     if file_path.endswith(".gif"):
         anim.save(file_path, writer="pillow", fps=1000 // interval_ms)
     else:
         anim.save(file_path, writer="ffmpeg", fps=1000 // interval_ms)
-    print("Saved animation")
+    logger.info("Saved animation to {path}", path=file_path)

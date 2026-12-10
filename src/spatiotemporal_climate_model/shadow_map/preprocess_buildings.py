@@ -13,6 +13,7 @@ parts are grouped and dissolved (see group_buildings_from_height).
 from pathlib import Path
 
 import geopandas as gpd
+from loguru import logger
 from lxml import etree  # pyright: ignore[reportAttributeAccessIssue]
 from shapely.geometry import Polygon
 
@@ -21,6 +22,7 @@ from spatiotemporal_climate_model.shadow_map.config import (
     SOURCE_CRS,
     get_settings,
 )
+from spatiotemporal_climate_model.shadow_map.logging_setup import configure_logging
 
 # CityGML building models from the LVermGeo portal are delivered in ETRS89 / UTM 32N.
 _SOURCE_CRS_GML = LOCAL_METRIC_CRS
@@ -46,7 +48,7 @@ def build_buildings_dataset(
     ]
     parsed = [gdf for gdf in parsed if gdf is not None and not gdf.empty]
     if not parsed:
-        print("No building information extracted from any file.")
+        logger.warning("No building information extracted from any file.")
         return
     """
     settings = get_settings()
@@ -58,13 +60,14 @@ def build_buildings_dataset(
     )
 
     # merged = gpd.GeoDataFrame(pd.concat(parsed, ignore_index=True), crs=_SOURCE_CRS_GML)
+    logger.info("Reading original buildings from {path}", path=original_buildings_path)
     buildings = gpd.read_file(original_buildings_path)
     merged = group_buildings_from_height(buildings)
     merged = merged[["building_id", "height", "geometry"]].to_crs(SOURCE_CRS)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     merged.to_file(output_path, driver="FlatGeobuf")
-    print(f"Saved {len(merged)} buildings to {output_path}")
+    logger.info("Saved {n} buildings to {path}", n=len(merged), path=output_path)
 
 
 def extract_building_information(file_path):
@@ -121,6 +124,9 @@ def group_buildings_from_height(gdf):
 
 
 if __name__ == "__main__":
+    configure_logging()
     settings = get_settings()
-    print(settings.original_buildings_path)
+    logger.info(
+        "Original buildings path: {path}", path=settings.original_buildings_path
+    )
     build_buildings_dataset()

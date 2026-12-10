@@ -2,8 +2,10 @@ from pathlib import Path
 
 import geopandas as gpd
 import pandas as pd
+from loguru import logger
 
 from spatiotemporal_climate_model.shadow_map.config import get_settings
+from spatiotemporal_climate_model.shadow_map.logging_setup import configure_logging
 
 
 def merge_buildings_and_trees(
@@ -18,6 +20,7 @@ def merge_buildings_and_trees(
         Path(output_path) if output_path else settings.merged_buildings_and_trees_path
     )
 
+    logger.info("Merging buildings={b} trees={t}", b=buildings_path, t=trees_path)
     buildings = gpd.read_file(buildings_path).rename(columns={"building_id": "id"})
     trees = gpd.read_file(trees_path).rename(columns={"tree_id": "id"})
 
@@ -27,10 +30,15 @@ def merge_buildings_and_trees(
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     merged.to_file(output_path)
-    print(
-        f"Saved {len(merged)} rows ({len(buildings)} buildings + {len(trees)} trees) to {output_path}"
+    logger.info(
+        "Saved {n} rows ({nb} buildings + {nt} trees) to {path}",
+        n=len(merged),
+        nb=len(buildings),
+        nt=len(trees),
+        path=output_path,
     )
 
 
 if __name__ == "__main__":
+    configure_logging()
     merge_buildings_and_trees()

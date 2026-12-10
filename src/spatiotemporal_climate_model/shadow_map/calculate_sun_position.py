@@ -3,6 +3,7 @@ import pickle
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
+from loguru import logger
 from suncalc import get_position
 
 from spatiotemporal_climate_model.shadow_map.config import (
@@ -12,6 +13,7 @@ from spatiotemporal_climate_model.shadow_map.config import (
     YEAR,
     get_settings,
 )
+from spatiotemporal_climate_model.shadow_map.logging_setup import configure_logging
 
 
 def get_sun_position(dt: datetime, lon: float, lat: float) -> tuple[float, float]:
@@ -34,10 +36,16 @@ def calculate_min_max_range(sun_position_table):
     az_min, az_max = min(all_az), max(all_az)
     alt_min, alt_max = min(all_alt), max(all_alt)
 
-    print("\nRanges (above-horizon only)")
-    print(f"\tAzimuth: {az_min:.4f}°  →  {az_max:.4f}°  (span {az_max - az_min:.2f}°)")
-    print(
-        f"\tAltitude: {alt_min:.4f}°  →  {alt_max:.4f}°  (span {alt_max - alt_min:.2f}°)"
+    logger.info(
+        "Ranges (above-horizon): azimuth {az_min:.4f}° → {az_max:.4f}° "
+        "(span {az_span:.2f}°); altitude {alt_min:.4f}° → {alt_max:.4f}° "
+        "(span {alt_span:.2f}°)",
+        az_min=az_min,
+        az_max=az_max,
+        az_span=az_max - az_min,
+        alt_min=alt_min,
+        alt_max=alt_max,
+        alt_span=alt_max - alt_min,
     )
 
 
@@ -66,9 +74,12 @@ def sample_year_positions(lat: float, lon: float, year: int, step_minutes: int =
     total_minutes = 365 * 24 * 60
     above_horizon_minutes = len(sun_position_table)
 
-    print(f"\nTotal minutes in 2026: {total_minutes:,}")
-    print(
-        f"Above-horizon minutes: {above_horizon_minutes:,}  ({above_horizon_minutes / total_minutes * 100:.1f}%)"
+    logger.info(
+        "Year {year}: {total:,} minutes; above-horizon {above:,} ({pct:.1f}%)",
+        year=year,
+        total=total_minutes,
+        above=above_horizon_minutes,
+        pct=above_horizon_minutes / total_minutes * 100,
     )
 
     calculate_min_max_range(sun_position_table)
@@ -96,12 +107,16 @@ def build_sun_position_grid(
         grid_sun_position_table[grid_key].append((az, alt, datetime_str))
 
     n_cells = len(grid_sun_position_table)
-    print(f"\nNumber of cells: {n_cells}")
-
     list_grid_pos = list(grid_sun_position_table.keys())
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     with open(output_path, "wb") as f:
         pickle.dump(list_grid_pos, f)
 
+    logger.info("Wrote {n} sun-grid cells to {path}", n=n_cells, path=output_path)
     return list_grid_pos
+
+
+if __name__ == "__main__":
+    configure_logging()
+    build_sun_position_grid()
