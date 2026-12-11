@@ -68,6 +68,11 @@ tasks:
     cmds:
       - uv run python scripts/plot_fixture_shadows.py {{.CLI_ARGS}}
 
+  plot:city:
+    desc: Synthetic city CoolWalks + line/polygon coverage plots under tests/artifacts/city/
+    cmds:
+      - uv run python scripts/plot_city_fixtures.py {{.CLI_ARGS}}
+
   plot:day:
     desc: Campus-bbox day shadow GIF (on-the-fly) under tests/artifacts/
     cmds:
@@ -88,6 +93,7 @@ tasks:
     cmds:
       - task: preprocess:cheap
       - task: plot:fixture
+      - task: plot:city
       - task: plot:day
       - task: plot:route
       - task: plot:campus-route
@@ -101,6 +107,44 @@ tasks:
     desc: Build and serve the documentation
     cmds:
       - uv run mkdocs serve
+
+  api:serve:
+    desc: Run the FastAPI app locally (fixture city by default)
+    cmds:
+      - SCM_USE_FIXTURE_CITY=${SCM_USE_FIXTURE_CITY:-1} uv run uvicorn spatiotemporal_climate_model.api.app:app --reload --host 0.0.0.0 --port 8000
+
+  docker:build:
+    desc: Build the API Docker image (needs preprocessed data/*.fgb)
+    cmds:
+      - '{{.DOCKER}} build -t spatiotemporal-climate-model:local .'
+    vars:
+      DOCKER:
+        sh: if command -v podman >/dev/null 2>&1; then echo podman; elif command -v docker >/dev/null 2>&1; then echo docker; else echo docker; fi
+
+  docker:run:
+    desc: Run the local API image on port 8000
+    cmds:
+      - '{{.DOCKER}} run --rm -p 8000:8000 spatiotemporal-climate-model:local'
+    vars:
+      DOCKER:
+        sh: if command -v podman >/dev/null 2>&1; then echo podman; elif command -v docker >/dev/null 2>&1; then echo docker; else echo docker; fi
+
+  docker:smoke:
+    desc: Build image, run API container, query fixture + campus routes, then stop
+    vars:
+      DOCKER:
+        sh: if command -v podman >/dev/null 2>&1; then echo podman; elif command -v docker >/dev/null 2>&1; then echo docker; else echo docker; fi
+      CONTAINER: scm-api-smoke
+      # Avoid clashing with a local api:serve on :8000
+      PORT: "18080"
+    cmds:
+      - task: docker:build
+      - '{{.DOCKER}} rm -f {{.CONTAINER}} >/dev/null 2>&1 || true'
+      - >
+        {{.DOCKER}} run -d --name {{.CONTAINER}} -p {{.PORT}}:8000
+        spatiotemporal-climate-model:local
+      - defer: '{{.DOCKER}} rm -f {{.CONTAINER}} >/dev/null 2>&1 || true'
+      - SCM_SMOKE_BASE=http://127.0.0.1:{{.PORT}} uv run python scripts/docker_smoke_test.py
 
   default:
     desc: Display help information

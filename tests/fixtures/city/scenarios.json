@@ -1,0 +1,95 @@
+{
+  "origin_lon": 11.6456,
+  "origin_lat": 52.139,
+  "origin_metric_x": 681042.9886462635,
+  "origin_metric_y": 5779799.347354289,
+  "grid_step_m": 15.0,
+  "building_clearance_m": 1.5,
+  "seasons": [
+    {
+      "name": "summer",
+      "azimuth_deg": 180,
+      "altitude_deg": 45,
+      "note": "south sun, mid corridor shaded"
+    },
+    {
+      "name": "equinox",
+      "azimuth_deg": 173,
+      "altitude_deg": 37,
+      "note": "near-south, longer casts"
+    },
+    {
+      "name": "winter",
+      "azimuth_deg": 180,
+      "altitude_deg": 14,
+      "note": "low south sun, long north casts"
+    }
+  ],
+  "sun_static": {
+    "name": "summer",
+    "azimuth_deg": 180,
+    "altitude_deg": 45,
+    "note": "south sun, mid corridor shaded"
+  },
+  "coolwalks": {
+    "start": "g4_9",
+    "end": "g13_4",
+    "from": "l_warehouse",
+    "to": "skew_office"
+  },
+  "diagonal_line_rel": {
+    "start_rel": [
+      60.0,
+      5.0
+    ],
+    "end_rel": [
+      200.0,
+      80.0
+    ]
+  },
+  "query_polygons": {
+    "square": {
+      "type": "square",
+      "center_rel": [
+        130.0,
+        55.0
+      ],
+      "size_m": 28.0
+    },
+    "rectangle": {
+      "type": "rectangle",
+      "center_rel": [
+        250.0,
+        40.0
+      ],
+      "width_m": 50.0,
+      "height_m": 22.0
+    },
+    "circle": {
+      "type": "circle",
+      "center_rel": [
+        100.0,
+        20.0
+      ],
+      "radius_m": 18.0
+    }
+  },
+  "probe_points_metric_rel": {
+    "in_cast_shadow_north_of_building": [
+      130,
+      55
+    ],
+    "north_of_cast_sunny": [
+      130,
+      85
+    ],
+    "inside_building_footprint": [
+      130,
+      35
+    ],
+    "south_of_building_sunny": [
+      130,
+      5
+    ]
+  }
+}
