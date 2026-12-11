@@ -26,6 +26,8 @@ These components are intended to support the following applications:
 
 The two components are independent at present, but share a single package, a single `pyproject.toml`, and a single `uv`-managed environment. They are documented separately in the sections below.
 
+A FastAPI service (`spatiotemporal_climate_model.api`) exposes shadow coverage and CoolWalks routing over HTTP. Run locally with `task api:serve` (fixture city by default) or via Docker (Magdeburg buildings baked in); OpenAPI docs at `/docs`.
+
 ---
 
 ## 2. Installation and Project Setup
@@ -66,7 +68,10 @@ The project follows the standard `uv` `src/` layout:
 spatiotemporal-climate-model/
 ├── src/spatiotemporal_climate_model/   the installable package
 │   ├── shadow_map/                     Shadow Model (see Section 3)
+│   ├── routing/                        CoolWalks shade-aware pathfinding
+│   ├── api/                            FastAPI service (Docker / task api:serve)
 │   └── thermal_comfort/                Thermal Comfort (see Section 4)
+├── Dockerfile                          Magdeburg API image for GHCR
 ├── data/                               LFS FlatGeobuf + sun grid (see Section 3.4)
 ├── tests/                              pytest suite (`task test`)
 ├── notebooks/                          example notebooks (e.g. route shadow ratios)
@@ -108,10 +113,15 @@ The proper way to run things in this repository is through `task`. All workflows
 | Command            | Description                                                              |
 | ------------------ | ------------------------------------------------------------------------ |
 | `task plot:fixture`| Fixture shadow PNG + Magdeburg-season GIF → `tests/artifacts/`           |
+| `task plot:city`   | Synthetic city routes + line/polygon coverage plots → `tests/artifacts/city/` |
 | `task plot:day`    | Campus-bbox day shadow GIF (needs `data/buildings_geometry.fgb`)         |
 | `task plot:route`        | Magdeburg walk static/dynamic shadow % + route sketch PNG (needs network) |
 | `task plot:campus-route` | OVGU FIN → Wissenschaftshafen sun/shadow PNG (pre-fork golden bench)      |
 | `task demo:all`          | `preprocess:cheap` then all `plot:*` tasks                                |
+| `task api:serve`         | FastAPI on `:8000` (sets `SCM_USE_FIXTURE_CITY=1` unless overridden)       |
+| `task docker:build`      | Build API image with Magdeburg `data/*.fgb`                               |
+| `task docker:run`        | Run local image on `:8000`                                                |
+| `task docker:smoke`      | Build, run container, query fixture + campus routes, stop                 |
 
 ### 2.6 Additional steps
 
@@ -286,9 +296,42 @@ entire file per request.
 
 ---
 
-## 4. Thermal Comfort (`spatiotemporal_climate_model.thermal_comfort`)
+## 4. HTTP API (`spatiotemporal_climate_model.api`)
 
-### 4.1 Module layout
+FastAPI service over the shadow coverage and CoolWalks helpers. Interactive OpenAPI docs at `/docs` when the server is running.
+
+### 4.1 Endpoints
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/health` | Liveness |
+| `POST` | `/v1/shadow/line` | Arbitrary line → building / shadow / sun segments + ratios |
+| `POST` | `/v1/shadow/polygon` | Polygon → building / shadow / sun regions + outdoor shadow ratio |
+| `POST` | `/v1/shadow/route` | MultiLine / edge list coverage |
+| `POST` | `/v1/shadow/polygon-export` | Shadow union GeoJSON for a **required** bbox (map overlay) |
+| `POST` | `/v1/route/shortest` | Length-shortest path + shadow stats |
+| `POST` | `/v1/route/coolwalks` | CoolWalks path (`alpha` sun aversion) + shortest reference |
+
+CoolWalks uses edge cost `shade_len + alpha * sun_len` (`alpha = 1` recovers length-shortest). High `alpha` prefers shade but does **not** hard-cap path length; long shady detours are expected with large `alpha`.
+
+`network=fixture` routes on the synthetic city graph; `network=osm` downloads an OSMnx walk graph around the OD. Data paths honour `SCM_DATA_DIR`; set `SCM_USE_FIXTURE_CITY=1` to force fixture buildings.
+
+### 4.2 Local and Docker
+
+```sh
+task api:serve          # fixture city → http://localhost:8000/docs
+task docker:build
+task docker:run         # Magdeburg buildings baked into the image
+task docker:smoke       # build, run on :18080, query fixture + campus routes, stop
+```
+
+Synthetic city fixtures and plots: `tests/fixtures/city/`, `task plot:city`.
+
+---
+
+## 5. Thermal Comfort (`spatiotemporal_climate_model.thermal_comfort`)
+
+### 5.1 Module layout
 
 ```
 src/spatiotemporal_climate_model/thermal_comfort/
@@ -297,7 +340,7 @@ src/spatiotemporal_climate_model/thermal_comfort/
 └── get_thermal_comfort.py
 ```
 
-### 4.2 Description
+### 5.2 Description
 
 This module estimates the Universal Thermal Climate Index (UTCI, Bröde
 et al., 2012) from available environmental sensor or
@@ -311,7 +354,7 @@ routing or shadow ratios, and it does not yet apply shade-adjusted mean
 radiant temperature. Combining thermal comfort with `compute_*_shadow` is
 planned later.
 
-### 4.3 Installation
+### 5.3 Installation
 
 No separate installation is required; the module is installed with the
 package (see Section 2). Its dependencies (`pythermalcomfort`, `thermofeel`,
@@ -319,17 +362,17 @@ package (see Section 2). Its dependencies (`pythermalcomfort`, `thermofeel`,
 
 ---
 
-## 5. Documentation
+## 6. Documentation
 
 The documentation for this project is available at [kolumdium.github.io/spatiotemporal-climate-model/][docs]. To build and preview it locally, run `task docs-serve`.
 
 The notebooks in [`notebooks/`][notebooks] are meant to highlight package functionality while answering specific questions within the context of the project. They can be seen as an examples gallery, usually going from more basic to more advanced topics, hence the numeration.
 
-## 6. Contributing
+## 7. Contributing
 
 Contributions are very much welcomed, see [CONTRIBUTING][contributing] for instructions.
 
-## 7. References
+## 8. References
 
 - Bröde, P., et al. (2012). Deriving the operational procedure for the
   Universal Thermal Climate Index (UTCI). _International Journal of
@@ -339,13 +382,13 @@ Contributions are very much welcomed, see [CONTRIBUTING][contributing] for instr
 - Boeing, G. OSMnx: New methods for acquiring, constructing, analyzing, and
   visualizing complex street networks.
 
-## 8. Authors and Acknowledgments
+## 9. Authors and Acknowledgments
 
 This work is part of the [IMIQ project](https://github.com/imiq-project/).
 
 This repository was initialized from the [ceda-project-copier][ceda-project-copier] template.
 
-## 9. Citing
+## 10. Citing
 
 If you find this work useful or inspiring in your research, consider citing our work:
 
@@ -353,7 +396,7 @@ If you find this work useful or inspiring in your research, consider citing our 
 
 ```
 
-## 10. Contact
+## 11. Contact
 
 Questions, feedback, and collaboration inquiries are welcome by [email](mailto:martin.plank@ovgu.de).
 
