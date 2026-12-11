@@ -2,6 +2,27 @@
 
 <!-- version list -->
 
+## v0.7.0 (2026-12-11)
+
+### Bug Fixes
+
+- Pydantic import
+  ([`60dc8bd`](https://github.com/kolumdium/spatiotemporal-climate-model/commit/60dc8bd5126f2de74a8143f60e05c043402a549b))
+
+### Documentation
+
+- Document FastAPI endpoints, CoolWalks, and Docker usage
+  ([`e730d1d`](https://github.com/kolumdium/spatiotemporal-climate-model/commit/e730d1dc59dc0af8a52faca7ebd1dd8207d57bc6))
+
+### Features
+
+- Add FastAPI shadow coverage and CoolWalks routing
+  ([`756c8d4`](https://github.com/kolumdium/spatiotemporal-climate-model/commit/756c8d4278abc302bb61dd52aab252fed30aa5aa))
+
+- Ship Magdeburg API image with Docker smoke checks
+  ([`3a595fc`](https://github.com/kolumdium/spatiotemporal-climate-model/commit/3a595fc74196d133680d690ec93b7454b2728cdb))
+
+
 ## v0.6.0 (2026-12-10)
 
 ### Bug Fixes
