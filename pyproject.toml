@@ -29,6 +29,7 @@ dependencies = [
     "numpy>=2.5.5",
     "osmnx[neighbors]>=2.2.0",
     "pandas>=3.1.2",
+    "pydantic>=2.14.4",
     "pyogrio>=0.13.0",
     "pythermalcomfort>=4.8.1",
     "rich>=15.0.0",
@@ -148,8 +149,9 @@ source = ["src/spatiotemporal_climate_model"]
 
 [tool.deptry]
 extend_exclude = ["scripts", "notebooks", "docs"]
-# Not imported directly, but required at runtime by geopandas for FlatGeobuf (pyogrio).
-per_rule_ignores = { DEP002 = ["pyogrio"] }
+# Not imported in src/: pyogrio is required by geopandas for FlatGeobuf;
+# uvicorn is the ASGI server launched via task/Docker, not imported.
+per_rule_ignores = { DEP002 = ["pyogrio", "uvicorn"] }
 
 [tool.semantic_release]
 version_toml = ["pyproject.toml:project.version"]
