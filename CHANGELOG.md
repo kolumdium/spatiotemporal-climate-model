@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v0.8.0 (2026-12-11)
+
+### Documentation
+
+- Update api docs
+  ([`268c53c`](https://github.com/kolumdium/spatiotemporal-climate-model/commit/268c53cdfa8b3c54dc3d87aba7698b6d21b98d90))
+
+### Features
+
+- Added sunwalks
+  ([`9ff680e`](https://github.com/kolumdium/spatiotemporal-climate-model/commit/9ff680e4af23ba41db98e045cc767e4e256fbef6))
+
+
 ## v0.7.0 (2026-12-11)
 
 ### Bug Fixes
