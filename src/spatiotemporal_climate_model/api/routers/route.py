@@ -36,12 +36,27 @@ def _resolve_graph(body: RouteRequest):
         raise HTTPException(status_code=502, detail=f"OSM graph failed: {exc}") from exc
 
 
-@router.post("/shortest")
+@router.post(
+    "/shortest",
+    summary="Length-shortest walk with shade stats",
+    response_description="Shortest path plus CoolWalks reference metrics",
+)
 def route_shortest(
     body: RouteRequest,
     shadow_map: ShadowMap = Depends(get_shadow_map),
 ) -> dict:
-    """Length-shortest path with shadow stats (CoolWalks alpha=1)."""
+    """Find the length-shortest pedestrian path and report sun/shade along it.
+
+    Equivalent to CoolWalks with ``alpha=1`` (no extra penalty for sun). Origin
+    and destination are snapped to the chosen network: ``fixture`` uses the
+    bundled demo graph; ``osm`` downloads a walk graph between the points.
+
+    ``mode=static`` stamps all edges with one sun position at ``datetime``;
+    ``mode=dynamic`` advances sun position along the walk using a default walking
+    speed. Always runs with ``alpha=1``. Response ``path`` is the length-shortest
+    route; ``reference`` is the CoolWalks result at the same alpha (equivalent
+    up to ties).
+    """
     G, source, target = _resolve_graph(body)
     try:
         result = coolwalks_route(
@@ -69,12 +84,24 @@ def route_shortest(
     }
 
 
-@router.post("/coolwalks")
+@router.post(
+    "/coolwalks",
+    summary="Shade-preferring CoolWalks route",
+    response_description="CoolWalks path and length-shortest reference",
+)
 def route_coolwalks(
     body: CoolWalksRequest,
     shadow_map: ShadowMap = Depends(get_shadow_map),
 ) -> dict:
-    """CoolWalks shade-preferring path plus shortest reference metrics."""
+    """Find a shade-preferring path using CoolWalks edge weights.
+
+    Edge cost is ``shade_len + alpha * sun_len``. ``alpha=1`` recovers
+    length-shortest routing; larger ``alpha`` (default 2) penalizes sun exposure
+    and accepts longer shaded detours. Also returns the length-shortest path as
+    a comparable reference with the same sun/shade metrics.
+
+    Network and ``mode`` behave as on ``/v1/route/shortest``.
+    """
     G, source, target = _resolve_graph(body)
     try:
         result = coolwalks_route(
