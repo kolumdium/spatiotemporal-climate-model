@@ -7,7 +7,8 @@ for the sun cell, then classify coverage as ``building`` / ``shadow`` / ``sun``
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 from shapely.geometry import LineString, MultiLineString, mapping
 from shapely.geometry.base import BaseGeometry
@@ -17,7 +18,11 @@ from spatiotemporal_climate_model.shadow_map.calculate_sun_position import (
     get_sun_position,
     round_sun_position,
 )
-from spatiotemporal_climate_model.shadow_map.config import ALT_MIN, SOURCE_CRS
+from spatiotemporal_climate_model.shadow_map.config import (
+    ALT_MIN,
+    SOURCE_CRS,
+    WALK_SPEED_KPH_DEFAULT,
+)
 from spatiotemporal_climate_model.shadow_map.geo_utils import reproject_geoms
 from spatiotemporal_climate_model.shadow_map.shadow_class import ShadowMap
 
@@ -564,42 +569,99 @@ def analyze_route_lines(
     bbox_buffer_m: float = DEFAULT_BBOX_BUFFER_M,
     altitude_deg: float | None = None,
     azimuth_deg: float | None = None,
+    mode: Literal["static", "dynamic"] = "static",
+    walk_speed_kph: float = WALK_SPEED_KPH_DEFAULT,
 ) -> dict:
-    """Static shadow stats for a sequence of edge LineStrings (WGS84)."""
+    """Shadow stats for a sequence of edge LineStrings (WGS84).
+
+    ``mode=static`` uses one sun position for the whole route.
+    ``mode=dynamic`` advances evaluation time along edges at ``walk_speed_kph``
+    from ``query_datetime`` (departure).
+    """
     from shapely.geometry import GeometryCollection
 
+    if mode not in {"static", "dynamic"}:
+        raise ValueError("mode must be 'static' or 'dynamic'")
+    if walk_speed_kph <= 0:
+        raise ValueError("walk_speed_kph must be > 0")
+
     shadow_map = shadow_map or ShadowMap()
+    query_datetime = ensure_utc(query_datetime)
     if not lines:
         return {
             "total_length_m": 0.0,
+            "building_length_m": 0.0,
             "shadow_length_m": 0.0,
             "shadow_ratio": 0.0,
             "altitude_deg": 0.0,
             "azimuth_deg": 0.0,
+            "mode": mode,
             "bbox": (0.0, 0.0, 0.0, 0.0),
             "edges": [],
         }
 
     collection = GeometryCollection(lines)
     route = MultiLineString(lines)
-    union, alt, az, bbox = shadow_union_for_geom(
-        route if not route.is_empty else collection,
-        query_datetime,
-        shadow_map=shadow_map,
-        buildings_only=buildings_only,
-        bbox_buffer_m=bbox_buffer_m,
-        altitude_deg=altitude_deg,
-        azimuth_deg=azimuth_deg,
-    )
+    route_geom = route if not route.is_empty else collection
+    route_bbox = bbox_with_buffer(route_geom, bbox_buffer_m)
+    buildings_union = buildings_union_metric_for_bbox(shadow_map, route_bbox)
 
-    buildings_union = buildings_union_metric_for_bbox(shadow_map, bbox)
+    walk_speed_mps = walk_speed_kph * 1000 / 3600
     edges_out = []
     total_len = 0.0
     shadow_len = 0.0
     building_len = 0.0
+    cumulative_s = 0.0
+    previous_sun_key = None
+    previous_union = None
+    summary_alt = 0.0
+    summary_az = 0.0
+
+    static_union = None
+    if mode == "static":
+        static_union, summary_alt, summary_az, _ = shadow_union_for_geom(
+            route_geom,
+            query_datetime,
+            shadow_map=shadow_map,
+            buildings_only=buildings_only,
+            bbox_buffer_m=bbox_buffer_m,
+            altitude_deg=altitude_deg,
+            azimuth_deg=azimuth_deg,
+        )
+
     for line in lines:
         line_metric = reproject_geoms([line])[0]
         length = float(line_metric.length)
+        eval_time = query_datetime + (
+            timedelta(seconds=cumulative_s) if mode == "dynamic" else timedelta(0)
+        )
+
+        if mode == "static":
+            alt, az = summary_alt, summary_az
+            union = static_union
+        else:
+            mid = line.interpolate(0.5, normalized=True)
+            alt, az = resolve_sun(
+                eval_time,
+                mid.x,
+                mid.y,
+                altitude_deg=altitude_deg,
+                azimuth_deg=azimuth_deg,
+            )
+            if not edges_out:
+                summary_alt, summary_az = alt, az
+            union = None
+            if alt >= ALT_MIN:
+                alt_key, az_key = round_sun_position(alt, az)
+                sun_key = (az_key, alt_key)
+                if sun_key != previous_sun_key:
+                    edge_bbox = bbox_with_buffer(line, bbox_buffer_m)
+                    previous_union = shadow_map.get_shadow_union_metric(
+                        az_key, alt_key, edge_bbox, buildings_only=buildings_only
+                    )
+                    previous_sun_key = sun_key
+                union = previous_union
+
         segs = _line_segments_metric(line_metric, union, buildings_union)
         seg_out = []
         edge_shadow = 0.0
@@ -629,9 +691,13 @@ def analyze_route_lines(
             "building_length_m": edge_building,
             "shadow_length_m": edge_shadow,
             "shadow_ratio": (edge_shadow / outdoor if outdoor else 0.0),
+            "altitude_deg": alt,
+            "azimuth_deg": az,
+            "eval_datetime": eval_time.isoformat(),
             "segments": seg_out,
             "geometry": mapping(line),
         })
+        cumulative_s += length / walk_speed_mps
 
     outdoor_total = max(total_len - building_len, 0.0)
     return {
@@ -639,8 +705,10 @@ def analyze_route_lines(
         "building_length_m": building_len,
         "shadow_length_m": shadow_len,
         "shadow_ratio": (shadow_len / outdoor_total if outdoor_total else 0.0),
-        "altitude_deg": alt,
-        "azimuth_deg": az,
-        "bbox": bbox,
+        "altitude_deg": summary_alt,
+        "azimuth_deg": summary_az,
+        "mode": mode,
+        "walk_speed_kph": walk_speed_kph,
+        "bbox": route_bbox,
         "edges": edges_out,
     }

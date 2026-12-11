@@ -3,8 +3,8 @@
 
 Writes under ``tests/artifacts/city/``:
 
-- ``city_overview.png`` — three seasonal panels with shortest + CoolWalks
-  (L-warehouse → skew_office).
+- ``city_overview.png`` — rows per CoolWalks destination x seasonal columns with
+  shortest + shade/sun CoolWalks (L-warehouse → skew_office / round_tank).
 - ``city_line_segments.png`` — arbitrary diagonal line: building / shadow / sun.
 - ``city_polygons.png`` — circle / square / rectangle shadow coverage per season.
 """
@@ -48,6 +48,7 @@ _PROBE_IN = "#C0392B"
 _PROBE_OUT = "#27AE60"
 _SHORTEST = "#1F4E79"
 _COOLWALKS = "#E67E22"
+_SUNWALKS = "#F1C40F"
 _SEG_BUILDING = "#2C3E50"
 _SEG_SHADE = "#C0392B"
 _SEG_SUN = "#4A90D9"
@@ -141,7 +142,7 @@ def _draw_path_lines(
         )
 
 
-def _mark_od(ax, G, start, end) -> None:
+def _mark_od(ax, G, start, end, *, end_label: str = "end") -> None:
     ax.scatter(
         [G.nodes[start]["x"]],
         [G.nodes[start]["y"]],
@@ -171,7 +172,7 @@ def _mark_od(ax, G, start, end) -> None:
         color="#196F3D",
     )
     ax.annotate(
-        "end",
+        end_label,
         (G.nodes[end]["x"], G.nodes[end]["y"]),
         textcoords="offset points",
         xytext=(6, 8),
@@ -198,6 +199,7 @@ def _query_polygon_metric(spec: dict, ox: float, oy: float):
 def plot_overview(output: Path) -> Path:
     scenarios = _load_scenarios()
     seasons = scenarios.get("seasons") or [scenarios["sun_static"]]
+    routes = scenarios.get("coolwalks_routes") or [scenarios["coolwalks"]]
     sm = _shadow_map()
     buildings = gpd.read_file(CITY / "buildings.geojson")
     nodes = gpd.read_file(CITY / "nodes.geojson")
@@ -205,24 +207,18 @@ def plot_overview(output: Path) -> Path:
     G = load_fixture_graph(CITY / "edges.geojson", CITY / "nodes.geojson")
     bbox = _city_bbox(nodes)
 
-    start = scenarios["coolwalks"]["start"]
-    end = scenarios["coolwalks"]["end"]
-    route_label = (
-        f"{scenarios['coolwalks'].get('from', 'start')} → "
-        f"{scenarios['coolwalks'].get('to', 'end')}"
-    )
-
+    n_rows = len(routes)
+    n_cols = len(seasons)
     output.parent.mkdir(parents=True, exist_ok=True)
     fig, axes = plt.subplots(
-        1,
-        len(seasons),
-        figsize=(6.2 * len(seasons), 7.2),
+        n_rows,
+        n_cols,
+        figsize=(6.2 * n_cols, 6.4 * n_rows),
         facecolor=_MAP_BG,
         sharex=True,
         sharey=True,
+        squeeze=False,
     )
-    if len(seasons) == 1:
-        axes = [axes]
 
     ox = scenarios["origin_metric_x"]
     oy = scenarios["origin_metric_y"]
@@ -231,62 +227,84 @@ def plot_overview(output: Path) -> Path:
         "inside_building_footprint",
     }
 
-    for i, (ax, season) in enumerate(zip(axes, seasons, strict=True)):
-        az = season["azimuth_deg"]
-        alt = season["altitude_deg"]
-        exported = export_shadow_polygon(
-            bbox,
-            DT,
-            shadow_map=sm,
-            altitude_deg=alt,
-            azimuth_deg=az,
-        )
-        shadow_wgs = shape(exported["geometry"])
-        _plot_base(ax, buildings, shadow_wgs, edges, label_buildings=(i == 0))
+    for r_idx, route in enumerate(routes):
+        start = route["start"]
+        end = route["end"]
+        dest_name = route.get("to", "end")
+        for c_idx, season in enumerate(seasons):
+            ax = axes[r_idx][c_idx]
+            az = season["azimuth_deg"]
+            alt = season["altitude_deg"]
+            exported = export_shadow_polygon(
+                bbox,
+                DT,
+                shadow_map=sm,
+                altitude_deg=alt,
+                azimuth_deg=az,
+            )
+            shadow_wgs = shape(exported["geometry"])
+            _plot_base(
+                ax,
+                buildings,
+                shadow_wgs,
+                edges,
+                label_buildings=(r_idx == 0 and c_idx == 0),
+            )
 
-        # Recompute CoolWalks per season so both routes are visible on every panel.
-        cw = coolwalks_route(
-            G,
-            start,
-            end,
-            DT,
-            shadow_map=sm,
-            alpha=8.0,
-            altitude_deg=alt,
-            azimuth_deg=az,
-        )
-        _draw_path_lines(ax, cw["shortest"], _SHORTEST, 3.4, 6, ls="--")
-        _draw_path_lines(ax, cw["coolwalks"], _COOLWALKS, 2.8, 7, ls="-")
-        _mark_od(ax, G, start, end)
+            cw_shade = coolwalks_route(
+                G,
+                start,
+                end,
+                DT,
+                shadow_map=sm,
+                alpha=8.0,
+                preference="shade",
+                altitude_deg=alt,
+                azimuth_deg=az,
+            )
+            cw_sun = coolwalks_route(
+                G,
+                start,
+                end,
+                DT,
+                shadow_map=sm,
+                alpha=8.0,
+                preference="sun",
+                altitude_deg=alt,
+                azimuth_deg=az,
+            )
+            _draw_path_lines(ax, cw_shade["shortest"], _SHORTEST, 3.6, 6, ls="--")
+            _draw_path_lines(ax, cw_shade["coolwalks"], _COOLWALKS, 2.8, 7, ls="-")
+            _draw_path_lines(ax, cw_sun["coolwalks"], _SUNWALKS, 2.4, 8, ls="-")
+            _mark_od(ax, G, start, end, end_label=dest_name)
 
-        if i == 0:
-            for name, (rx, ry) in scenarios["probe_points_metric_rel"].items():
-                p_m = Point(ox + rx, oy + ry)
-                p_wgs = reproject_geoms(
-                    [p_m], source_crs=LOCAL_METRIC_CRS, target_crs=SOURCE_CRS
-                )[0]
-                covered = name in expect_in
-                ax.scatter(
-                    [p_wgs.x],
-                    [p_wgs.y],
-                    c=_PROBE_IN if covered else _PROBE_OUT,
-                    s=36,
-                    zorder=8,
-                    edgecolors="white",
-                    linewidths=0.5,
-                )
+            if r_idx == 0 and c_idx == 0:
+                for name, (rx, ry) in scenarios["probe_points_metric_rel"].items():
+                    p_m = Point(ox + rx, oy + ry)
+                    p_wgs = reproject_geoms(
+                        [p_m], source_crs=LOCAL_METRIC_CRS, target_crs=SOURCE_CRS
+                    )[0]
+                    covered = name in expect_in
+                    ax.scatter(
+                        [p_wgs.x],
+                        [p_wgs.y],
+                        c=_PROBE_IN if covered else _PROBE_OUT,
+                        s=36,
+                        zorder=8,
+                        edgecolors="white",
+                        linewidths=0.5,
+                    )
 
-        same = cw["shortest"]["nodes"] == cw["coolwalks"]["nodes"]
-        ax.set_title(
-            f"{season['name']}  az={az:g}  alt={alt:g}\n"
-            f"shortest sun {cw['shortest']['sun_length_m']:.0f} m  |  "
-            f"CoolWalks sun {cw['coolwalks']['sun_length_m']:.0f} m "
-            f"(saved {cw['sun_saved_vs_shortest_m']:.0f} m)"
-            + ("  [paths identical]" if same else ""),
-            fontsize=9,
-        )
+            route_label = f"{route.get('from', 'start')} → {dest_name}"
+            ax.set_title(
+                f"{route_label}  |  {season['name']}  az={az:g}  alt={alt:g}\n"
+                f"shortest sun {cw_shade['shortest']['sun_length_m']:.0f} m  |  "
+                f"shade-pref sun {cw_shade['coolwalks']['sun_length_m']:.0f} m  |  "
+                f"sun-pref sun {cw_sun['coolwalks']['sun_length_m']:.0f} m",
+                fontsize=8,
+            )
 
-    axes[0].legend(
+    axes[0][0].legend(
         handles=[
             mpatches.Patch(
                 facecolor=_BUILDING, edgecolor=_BUILDING_EDGE, label="Buildings"
@@ -294,7 +312,10 @@ def plot_overview(output: Path) -> Path:
             mpatches.Patch(facecolor=_SHADOW_FILL, alpha=0.45, label="Cast shadow"),
             Line2D([0], [0], color=_STREET, lw=1.5, label="Walk grid"),
             Line2D([0], [0], color=_SHORTEST, lw=3, ls="--", label="Shortest"),
-            Line2D([0], [0], color=_COOLWALKS, lw=3, label="CoolWalks alpha=8"),
+            Line2D(
+                [0], [0], color=_COOLWALKS, lw=3, label="Shade-pref CoolWalks alpha=8"
+            ),
+            Line2D([0], [0], color=_SUNWALKS, lw=3, label="Sun-pref CoolWalks alpha=8"),
             Line2D(
                 [0],
                 [0],
@@ -311,7 +332,7 @@ def plot_overview(output: Path) -> Path:
                 color="w",
                 markerfacecolor="#8E44AD",
                 markersize=8,
-                label="End (skew_office)",
+                label="Destination",
             ),
         ],
         loc="lower left",
@@ -319,13 +340,15 @@ def plot_overview(output: Path) -> Path:
         framealpha=0.9,
     )
 
+    dests = ", ".join(r.get("to", r["end"]) for r in routes)
     fig.suptitle(
         f"Synthetic city ({len(buildings)} buildings, "
-        f"{scenarios.get('grid_step_m', '?')} m grid) - {route_label}",
+        f"{scenarios.get('grid_step_m', '?')} m grid) — "
+        f"l_warehouse → {dests}",
         fontsize=13,
-        y=0.98,
+        y=0.995,
     )
-    fig.tight_layout(rect=(0, 0, 1, 0.96))
+    fig.tight_layout(rect=(0, 0, 1, 0.98))
     fig.savefig(output, dpi=140, bbox_inches="tight")
     plt.close(fig)
     return output

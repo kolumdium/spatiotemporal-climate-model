@@ -110,11 +110,66 @@ def test_route_coolwalks_fixture(client, scenarios):
         "datetime": "2026-06-21T11:00:00Z",
         "network": "fixture",
         "alpha": 8.0,
+        "preference": "shade",
         "altitude_deg": 45,
         "azimuth_deg": 180,
     }
     r = client.post("/v1/route/coolwalks", json=body)
     assert r.status_code == 200, r.text
     data = r.json()
+    assert data["preference"] == "shade"
     assert "coolwalks" in data and "shortest" in data
     assert data["coolwalks"]["sun_length_m"] <= data["shortest"]["sun_length_m"] + 1e-3
+
+
+def test_route_coolwalks_sun_preference(client, scenarios):
+    nodes = {
+        f["properties"]["id"]: f["geometry"]["coordinates"]
+        for f in json.loads((CITY / "nodes.geojson").read_text())["features"]
+    }
+    start = scenarios["coolwalks"]["start"]
+    end = scenarios["coolwalks"]["end"]
+    o = nodes[start]
+    d = nodes[end]
+    base = {
+        "origin": {"lon": o[0], "lat": o[1]},
+        "destination": {"lon": d[0], "lat": d[1]},
+        "datetime": "2026-06-21T11:00:00Z",
+        "network": "fixture",
+        "alpha": 8.0,
+        "altitude_deg": 45,
+        "azimuth_deg": 180,
+    }
+    shade = client.post("/v1/route/coolwalks", json={**base, "preference": "shade"})
+    sun = client.post("/v1/route/coolwalks", json={**base, "preference": "sun"})
+    assert shade.status_code == 200, shade.text
+    assert sun.status_code == 200, sun.text
+    shade_data = shade.json()
+    sun_data = sun.json()
+    assert sun_data["preference"] == "sun"
+    assert (
+        sun_data["coolwalks"]["sun_length_m"] > shade_data["coolwalks"]["sun_length_m"]
+    )
+
+
+def test_shadow_route_dynamic_mode(client, scenarios):
+    c0 = _rel_to_lonlat(scenarios, 90, 55)
+    c1 = _rel_to_lonlat(scenarios, 130, 55)
+    c2 = _rel_to_lonlat(scenarios, 170, 55)
+    body = {
+        "geometry": {
+            "type": "MultiLineString",
+            "coordinates": [[c0, c1], [c1, c2]],
+        },
+        "datetime": "2026-06-21T11:00:00Z",
+        "mode": "dynamic",
+        "walk_speed_kph": 5.0,
+        "altitude_deg": 45,
+        "azimuth_deg": 180,
+    }
+    r = client.post("/v1/shadow/route", json=body)
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["mode"] == "dynamic"
+    assert len(data["edges"]) == 2
+    assert data["edges"][1]["eval_datetime"] > data["edges"][0]["eval_datetime"]

@@ -111,14 +111,16 @@ def shadow_route(
     body: RouteShadowRequest,
     shadow_map: ShadowMap = Depends(get_shadow_map),
 ) -> dict:
-    """Compute static shade metrics for a route you already have as GeoJSON lines.
+    """Compute shade metrics for a route you already have as GeoJSON lines.
 
     Accepts a LineString or MultiLineString (e.g. edges from an external router).
-    Each edge gets shade length / ratio under a single sun position for
-    ``datetime``. This does **not** find a path — use ``/v1/route/*`` for that.
+    ``mode=static`` (default) uses one sun position for ``datetime``.
+    ``mode=dynamic`` advances sun along edges at ``walk_speed_kph`` from
+    departure ``datetime``. This does **not** find a path — use ``/v1/route/*``.
 
     Returns aggregate ``total_length_m``, ``shadow_length_m``, ``shadow_ratio``,
-    sun angles, bbox, and an ``edges`` list with per-segment metrics.
+    sun angles, bbox, and an ``edges`` list with per-segment metrics (including
+    ``eval_datetime`` when dynamic).
     """
     geom = _as_line(body.geometry)
     lines = [geom] if isinstance(geom, LineString) else list(geom.geoms)
@@ -130,6 +132,8 @@ def shadow_route(
         bbox_buffer_m=body.bbox_buffer_m,
         altitude_deg=body.altitude_deg,
         azimuth_deg=body.azimuth_deg,
+        mode=body.mode,
+        walk_speed_kph=body.walk_speed_kph,
     )
 
 

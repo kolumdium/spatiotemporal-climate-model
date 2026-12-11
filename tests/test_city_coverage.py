@@ -241,12 +241,50 @@ def test_coolwalks_high_alpha_prefers_shade(city_shadow_map, city_graph, scenari
         DT,
         shadow_map=city_shadow_map,
         alpha=8.0,
+        preference="shade",
         altitude_deg=ALT,
         azimuth_deg=AZ,
     )
+    assert result["preference"] == "shade"
     assert result["coolwalks"]["sun_length_m"] < result["shortest"]["sun_length_m"]
     assert result["sun_saved_vs_shortest_m"] > 20.0
     assert result["coolwalks"]["nodes"] != result["shortest"]["nodes"]
+
+
+def test_coolwalks_high_alpha_prefers_sun(city_shadow_map, city_graph, scenarios):
+    """Sun-preferring CoolWalks takes more sun than shade-preferring CoolWalks."""
+    start = scenarios["coolwalks"]["start"]
+    end = scenarios["coolwalks"]["end"]
+    shade = coolwalks_route(
+        city_graph,
+        start,
+        end,
+        DT,
+        shadow_map=city_shadow_map,
+        alpha=8.0,
+        preference="shade",
+        altitude_deg=ALT,
+        azimuth_deg=AZ,
+    )
+    sun = coolwalks_route(
+        city_graph,
+        start,
+        end,
+        DT,
+        shadow_map=city_shadow_map,
+        alpha=8.0,
+        preference="sun",
+        altitude_deg=ALT,
+        azimuth_deg=AZ,
+    )
+    assert sun["preference"] == "sun"
+    assert sun["coolwalks"]["sun_length_m"] > shade["coolwalks"]["sun_length_m"]
+    assert sun["coolwalks"]["shade_length_m"] < shade["coolwalks"]["shade_length_m"]
+    assert sun["coolwalks"]["nodes"] != shade["coolwalks"]["nodes"]
+    # Preferring sun should not increase shade vs the length-shortest reference.
+    assert (
+        sun["coolwalks"]["shade_length_m"] <= sun["shortest"]["shade_length_m"] + 1e-6
+    )
 
 
 def test_query_polygons_have_shadow_coverage(city_shadow_map, scenarios):
@@ -280,21 +318,85 @@ def test_query_polygons_have_shadow_coverage(city_shadow_map, scenarios):
 def test_coolwalks_paths_avoid_buildings(city_shadow_map, city_graph, scenarios):
     import geopandas as gpd
 
-    start = scenarios["coolwalks"]["start"]
-    end = scenarios["coolwalks"]["end"]
+    routes = scenarios.get("coolwalks_routes") or [scenarios["coolwalks"]]
+    buildings = gpd.read_file(CITY / "buildings.geojson").to_crs("EPSG:25832")
+    blocked = buildings.geometry.union_all().buffer(0.5)
+    for route in routes:
+        start, end = route["start"], route["end"]
+        for preference in ("shade", "sun"):
+            result = coolwalks_route(
+                city_graph,
+                start,
+                end,
+                DT,
+                shadow_map=city_shadow_map,
+                alpha=8.0,
+                preference=preference,
+                altitude_deg=ALT,
+                azimuth_deg=AZ,
+            )
+            for path_key in ("shortest", "coolwalks"):
+                for edge in result[path_key]["edges"]:
+                    geom_m = reproject_geoms([shape(edge["geometry"])])[0]
+                    assert not blocked.intersects(geom_m), (
+                        f"{route.get('to')}/{preference}/{path_key}"
+                    )
+
+
+def test_coolwalks_round_tank_destination(city_shadow_map, city_graph, scenarios):
+    """Second OD (east of round_tank) is routable and distinct from skew_office."""
+    routes = {r["to"]: r for r in scenarios["coolwalks_routes"]}
+    skew = routes["skew_office"]
+    tank = routes["round_tank"]
+    assert tank["start"] == skew["start"]
+    assert tank["end"] != skew["end"]
     result = coolwalks_route(
         city_graph,
-        start,
-        end,
+        tank["start"],
+        tank["end"],
         DT,
         shadow_map=city_shadow_map,
         alpha=8.0,
+        preference="shade",
         altitude_deg=ALT,
         azimuth_deg=AZ,
     )
-    buildings = gpd.read_file(CITY / "buildings.geojson").to_crs("EPSG:25832")
-    blocked = buildings.geometry.union_all().buffer(0.5)
-    for path_key in ("shortest", "coolwalks"):
-        for edge in result[path_key]["edges"]:
-            geom_m = reproject_geoms([shape(edge["geometry"])])[0]
-            assert not blocked.intersects(geom_m), path_key
+    assert result["coolwalks"]["length_m"] > 0
+    assert result["coolwalks"]["nodes"][-1] == tank["end"]
+    assert result["shortest"]["nodes"][-1] == tank["end"]
+
+
+def test_route_lines_dynamic_advances_eval_time(city_shadow_map, scenarios):
+    """Dynamic route evaluation stamps increasing eval_datetime along edges."""
+    mid = _rel_line_wgs(scenarios, [90, 55], [170, 55])
+    # Split into two segments so travel time accumulates between edges.
+    a, b = list(mid.coords)
+    mid_pt = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    lines = [
+        LineString([a, mid_pt]),
+        LineString([mid_pt, b]),
+    ]
+    static = analyze_route_lines(
+        lines,
+        DT,
+        shadow_map=city_shadow_map,
+        altitude_deg=ALT,
+        azimuth_deg=AZ,
+        mode="static",
+    )
+    dynamic = analyze_route_lines(
+        lines,
+        DT,
+        shadow_map=city_shadow_map,
+        altitude_deg=ALT,
+        azimuth_deg=AZ,
+        mode="dynamic",
+        walk_speed_kph=5.0,
+    )
+    assert static["mode"] == "static"
+    assert dynamic["mode"] == "dynamic"
+    assert len(dynamic["edges"]) == 2
+    assert dynamic["edges"][0]["eval_datetime"] == DT.isoformat()
+    assert dynamic["edges"][1]["eval_datetime"] > dynamic["edges"][0]["eval_datetime"]
+    # Fixed sun overrides keep ratios identical; eval times still advance.
+    assert dynamic["shadow_ratio"] == pytest.approx(static["shadow_ratio"], abs=1e-9)

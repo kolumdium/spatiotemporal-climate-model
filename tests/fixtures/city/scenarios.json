@@ -37,6 +37,20 @@
     "from": "l_warehouse",
     "to": "skew_office"
   },
+  "coolwalks_routes": [
+    {
+      "start": "g4_9",
+      "end": "g13_4",
+      "from": "l_warehouse",
+      "to": "skew_office"
+    },
+    {
+      "start": "g4_9",
+      "end": "g27_15",
+      "from": "l_warehouse",
+      "to": "round_tank"
+    }
+  ],
   "diagonal_line_rel": {
     "start_rel": [
       60.0,

@@ -112,6 +112,7 @@ def check_fixture_coolwalks(scenarios: dict) -> None:
             "datetime": "2026-06-21T11:00:00Z",
             "network": "fixture",
             "alpha": 8.0,
+            "preference": "shade",
             "altitude_deg": 45,
             "azimuth_deg": 180,
         },
@@ -121,9 +122,27 @@ def check_fixture_coolwalks(scenarios: dict) -> None:
     short = data["shortest"]
     assert cool["length_m"] > 0 and short["length_m"] > 0
     assert cool["sun_length_m"] <= short["sun_length_m"] + 1.0
+    sun_data = _request(
+        "POST",
+        "/v1/route/coolwalks",
+        {
+            "origin": {"lon": o[0], "lat": o[1]},
+            "destination": {"lon": d[0], "lat": d[1]},
+            "datetime": "2026-06-21T11:00:00Z",
+            "network": "fixture",
+            "alpha": 8.0,
+            "preference": "sun",
+            "altitude_deg": 45,
+            "azimuth_deg": 180,
+        },
+        timeout=180.0,
+    )
+    assert sun_data["preference"] == "sun"
+    assert sun_data["coolwalks"]["sun_length_m"] >= cool["sun_length_m"] - 1.0
     print(
         f"fixture CoolWalks: short_sun={short['sun_length_m']:.1f} "
-        f"cool_sun={cool['sun_length_m']:.1f} "
+        f"shade_sun={cool['sun_length_m']:.1f} "
+        f"sun_pref_sun={sun_data['coolwalks']['sun_length_m']:.1f} "
         f"saved={data['sun_saved_vs_shortest_m']:.1f}"
     )
 

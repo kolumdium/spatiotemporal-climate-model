@@ -21,7 +21,8 @@ OPENAPI_TAGS = [
         "description": (
             "Pedestrian pathfinding on a walk network. Use the fixture city graph "
             "for local demos, or OSM for live street networks. CoolWalks weights "
-            "edges as shade_len + alpha * sun_len (alpha=1 is length-shortest)."
+            "edges as shade_len + alpha * sun_len (shade preference) or the swapped "
+            "formula for sun preference (alpha=1 is length-shortest)."
         ),
     },
     {

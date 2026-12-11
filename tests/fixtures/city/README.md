@@ -26,8 +26,10 @@ and edges that cross footprints are removed, so routes never clip buildings.
 `diagonal_line_rel` is an arbitrary (non-grid) line used to test
 building / shadow / sun segmentation (building wins).
 
-`coolwalks` OD is **l_warehouse → skew_office** (nodes near those footprints).
-High-alpha CoolWalks takes the shaded mid strip; shortest stays sunnier south.
+`coolwalks` (and `coolwalks_routes[0]`) is **l_warehouse → skew_office**.
+`coolwalks_routes[1]` is the same start to a node just east of **round_tank**.
+High-alpha shade-preferring CoolWalks on the skew_office OD takes the shaded mid
+strip; sun-preferring CoolWalks and shortest stay sunnier south.
 
 `query_polygons` holds square / rectangle / circle specs for
 `/v1/shadow/polygon` coverage demos (`task plot:city` → `city_polygons.png`).

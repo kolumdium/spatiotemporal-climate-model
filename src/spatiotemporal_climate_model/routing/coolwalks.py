@@ -1,10 +1,12 @@
 """CoolWalks-style shade-aware pathfinding on NetworkX graphs.
 
-Edge cost: ``w = shade_len + alpha * sun_len`` where
+Edge cost (shade preference): ``w = shade_len + alpha * sun_len`` where
 ``shade_len = length * shade_fraction`` and ``sun_len = length - shade_len``.
 
+With sun preference the sides swap: ``w = sun_len + alpha * shade_len``.
+
 ``alpha = 1`` recovers length-shortest paths (up to ties). Larger ``alpha``
-penalizes sun exposure and prefers shaded detours.
+penalizes the disliked condition (sun or shade) and accepts longer detours.
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
+from typing import Literal
 
 import geopandas as gpd
 import networkx as nx
@@ -155,9 +158,17 @@ def stamp_edge_shade(
     return H
 
 
-def _coolwalks_weight(u, v, data, alpha: float) -> float:
+def _coolwalks_weight(
+    u,
+    v,
+    data,
+    alpha: float,
+    preference: Literal["shade", "sun"] = "shade",
+) -> float:
     shade_len = float(data.get("shade_length", 0.0))
     sun_len = float(data.get("sun_length", data.get("length", 1.0)))
+    if preference == "sun":
+        return sun_len + alpha * shade_len
     return shade_len + alpha * sun_len
 
 
@@ -316,6 +327,7 @@ def coolwalks_route(
     *,
     shadow_map: ShadowMap,
     alpha: float = 1.0,
+    preference: Literal["shade", "sun"] = "shade",
     buildings_only: bool = True,
     mode: str = "static",
     bbox_buffer_m: float = EDGE_BBOX_BUFFER_M,
@@ -325,9 +337,18 @@ def coolwalks_route(
     """Find CoolWalks path and length-shortest reference on a stamped graph.
 
     Returns both routes with comparable sun/shade metrics.
+
+    Notes
+    -----
+    ``mode`` only affects shadow **metrics** along the chosen paths
+    (``path_shadow_stats``). Pathfinding always uses edge shade fractions
+    stamped at ``query_datetime`` (departure); it is not a time-dependent
+    search.
     """
     if alpha < 1.0:
         raise ValueError("alpha must be >= 1.0 (1.0 = length-equivalent weighting)")
+    if preference not in {"shade", "sun"}:
+        raise ValueError("preference must be 'shade' or 'sun'")
 
     stamped = stamp_edge_shade(
         G,
@@ -344,7 +365,7 @@ def coolwalks_route(
         return float(data["length"])
 
     def weight_cw(u, v, data):
-        return _coolwalks_weight(u, v, data, alpha)
+        return _coolwalks_weight(u, v, data, alpha, preference)
 
     shortest_nodes = nx.shortest_path(stamped, source, target, weight=weight_len)
     cool_nodes = nx.shortest_path(stamped, source, target, weight=weight_cw)
@@ -372,13 +393,16 @@ def coolwalks_route(
         azimuth_deg=azimuth_deg,
     )
 
+    sun_delta = shortest["sun_length_m"] - cool["sun_length_m"]
     return {
         "alpha": alpha,
+        "preference": preference,
         "mode": mode,
         "coolwalks": cool,
         "shortest": shortest,
         "length_vs_shortest": (
             cool["length_m"] / shortest["length_m"] if shortest["length_m"] else None
         ),
-        "sun_saved_vs_shortest_m": shortest["sun_length_m"] - cool["sun_length_m"],
+        "sun_saved_vs_shortest_m": sun_delta,
+        "shade_saved_vs_shortest_m": -sun_delta,
     }

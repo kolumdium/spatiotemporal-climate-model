@@ -292,10 +292,26 @@ def main() -> None:  # noqa: C901
         json.dumps({"type": "FeatureCollection", "features": edge_features})
     )
 
-    # CoolWalks OD: south of L-warehouse → north of skew_office parallelogram.
-    # Chosen so alpha>1 takes the shaded mid strip while shortest stays sunnier.
+    # CoolWalks ODs share start south of L-warehouse.
+    # Primary end: north of skew_office (shaded mid strip vs sunny south).
+    # Secondary end: just east of round_tank.
     start = _nearest_node(nodes_rel, (60.0, 85.0))
-    end = _nearest_node(nodes_rel, (195.0, 10.0))
+    end_skew = _nearest_node(nodes_rel, (195.0, 10.0))
+    end_tank = _nearest_node(nodes_rel, (400.0, 170.0))
+    coolwalks_routes = [
+        {
+            "start": start,
+            "end": end_skew,
+            "from": "l_warehouse",
+            "to": "skew_office",
+        },
+        {
+            "start": start,
+            "end": end_tank,
+            "from": "l_warehouse",
+            "to": "round_tank",
+        },
+    ]
     # Diagonal line that crosses shade_block for building/shadow/sun segmentation.
     diagonal = {
         "start_rel": [60.0, 5.0],
@@ -322,12 +338,9 @@ def main() -> None:  # noqa: C901
         "building_clearance_m": BUILDING_CLEARANCE_M,
         "seasons": SEASONS,
         "sun_static": SEASONS[0],
-        "coolwalks": {
-            "start": start,
-            "end": end,
-            "from": "l_warehouse",
-            "to": "skew_office",
-        },
+        # Primary OD kept for backward-compatible tests / smoke.
+        "coolwalks": coolwalks_routes[0],
+        "coolwalks_routes": coolwalks_routes,
         "diagonal_line_rel": diagonal,
         "query_polygons": query_polygons,
         "probe_points_metric_rel": {
@@ -342,7 +355,8 @@ def main() -> None:  # noqa: C901
         f"Wrote {len(building_specs)} buildings, {G.number_of_nodes()} nodes, "
         f"{G.number_of_edges()} edges (step={GRID_STEP_M} m) → {OUT}"
     )
-    print(f"CoolWalks OD: {start} -> {end}")
+    for route in coolwalks_routes:
+        print(f"CoolWalks OD: {route['start']} -> {route['end']} ({route['to']})")
 
 
 if __name__ == "__main__":

@@ -307,12 +307,14 @@ FastAPI service over the shadow coverage and CoolWalks helpers. Interactive Open
 | `GET` | `/health` | Liveness |
 | `POST` | `/v1/shadow/line` | Arbitrary line → building / shadow / sun segments + ratios |
 | `POST` | `/v1/shadow/polygon` | Polygon → building / shadow / sun regions + outdoor shadow ratio |
-| `POST` | `/v1/shadow/route` | MultiLine / edge list coverage |
+| `POST` | `/v1/shadow/route` | MultiLine / edge list coverage (`mode=static\|dynamic`) |
 | `POST` | `/v1/shadow/polygon-export` | Shadow union GeoJSON for a **required** bbox (map overlay) |
 | `POST` | `/v1/route/shortest` | Length-shortest path + shadow stats |
-| `POST` | `/v1/route/coolwalks` | CoolWalks path (`alpha` sun aversion) + shortest reference |
+| `POST` | `/v1/route/coolwalks` | CoolWalks path (`preference` + `alpha`) + shortest reference |
 
-CoolWalks uses edge cost `shade_len + alpha * sun_len` (`alpha = 1` recovers length-shortest). High `alpha` prefers shade but does **not** hard-cap path length; long shady detours are expected with large `alpha`.
+CoolWalks edge cost with `preference=shade` (default) is `shade_len + alpha * sun_len`; with `preference=sun` the sides swap (`sun_len + alpha * shade_len`). `alpha = 1` recovers length-shortest. High `alpha` accepts longer detours but does **not** hard-cap path length.
+
+Route `mode=dynamic` advances sun along the **chosen** path for metrics only; pathfinding still uses departure-time shade stamps. `/v1/shadow/route` with `mode=dynamic` evaluates a provided geometry at estimated arrival times (`walk_speed_kph`).
 
 `network=fixture` routes on the synthetic city graph; `network=osm` downloads an OSMnx walk graph around the OD. Data paths honour `SCM_DATA_DIR`; set `SCM_USE_FIXTURE_CITY=1` to force fixture buildings.
 

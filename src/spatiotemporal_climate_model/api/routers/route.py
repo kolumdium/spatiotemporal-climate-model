@@ -47,15 +47,14 @@ def route_shortest(
 ) -> dict:
     """Find the length-shortest pedestrian path and report sun/shade along it.
 
-    Equivalent to CoolWalks with ``alpha=1`` (no extra penalty for sun). Origin
+    Equivalent to CoolWalks with ``alpha=1`` (no extra shade/sun penalty). Origin
     and destination are snapped to the chosen network: ``fixture`` uses the
     bundled demo graph; ``osm`` downloads a walk graph between the points.
 
-    ``mode=static`` stamps all edges with one sun position at ``datetime``;
-    ``mode=dynamic`` advances sun position along the walk using a default walking
-    speed. Always runs with ``alpha=1``. Response ``path`` is the length-shortest
-    route; ``reference`` is the CoolWalks result at the same alpha (equivalent
-    up to ties).
+    ``mode`` only affects shadow **metrics** along the path; pathfinding uses
+    departure-time shade stamps. Always runs with ``alpha=1``. Response ``path``
+    is the length-shortest route; ``reference`` is the CoolWalks result at the
+    same alpha (equivalent up to ties).
     """
     G, source, target = _resolve_graph(body)
     try:
@@ -66,6 +65,7 @@ def route_shortest(
             body.datetime,
             shadow_map=shadow_map,
             alpha=1.0,
+            preference="shade",
             buildings_only=body.buildings_only,
             mode=body.mode,
             bbox_buffer_m=body.bbox_buffer_m,
@@ -93,14 +93,16 @@ def route_coolwalks(
     body: CoolWalksRequest,
     shadow_map: ShadowMap = Depends(get_shadow_map),
 ) -> dict:
-    """Find a shade-preferring path using CoolWalks edge weights.
+    """Find a shade- or sun-preferring path using CoolWalks edge weights.
 
-    Edge cost is ``shade_len + alpha * sun_len``. ``alpha=1`` recovers
-    length-shortest routing; larger ``alpha`` (default 2) penalizes sun exposure
-    and accepts longer shaded detours. Also returns the length-shortest path as
-    a comparable reference with the same sun/shade metrics.
+    With ``preference=shade`` (default), cost is ``shade_len + alpha * sun_len``.
+    With ``preference=sun``, cost is ``sun_len + alpha * shade_len``. ``alpha=1``
+    recovers length-shortest routing; larger ``alpha`` (default 2) accepts longer
+    detours to avoid the disliked condition. Also returns the length-shortest
+    path as a comparable reference with the same sun/shade metrics.
 
-    Network and ``mode`` behave as on ``/v1/route/shortest``.
+    Network and ``mode`` behave as on ``/v1/route/shortest`` (``mode`` affects
+    metrics only; pathfinding uses departure-time shade stamps).
     """
     G, source, target = _resolve_graph(body)
     try:
@@ -111,6 +113,7 @@ def route_coolwalks(
             body.datetime,
             shadow_map=shadow_map,
             alpha=body.alpha,
+            preference=body.preference,
             buildings_only=body.buildings_only,
             mode=body.mode,
             bbox_buffer_m=body.bbox_buffer_m,
@@ -123,6 +126,7 @@ def route_coolwalks(
         "network": body.network,
         "mode": body.mode,
         "alpha": body.alpha,
+        "preference": body.preference,
         "source": source,
         "target": target,
         **result,

@@ -75,14 +75,6 @@ class PolygonShadowRequest(ShadowOptions):
     )
 
 
-class RouteShadowRequest(ShadowOptions):
-    """Request body for ``POST /v1/shadow/route`` (precomputed path geometry)."""
-
-    geometry: dict[str, Any] = Field(
-        description="GeoJSON MultiLineString or LineString (WGS84 lon/lat)"
-    )
-
-
 class ShadowExportRequest(BaseModel):
     """Request body for ``POST /v1/shadow/polygon-export``."""
 
@@ -140,7 +132,8 @@ class RouteRequest(ShadowOptions):
     mode: Literal["static", "dynamic"] = Field(
         default="static",
         description=(
-            "static: one sun position for the whole graph; "
+            "Affects path shadow metrics only (not pathfinding weights). "
+            "static: one sun position at datetime; "
             "dynamic: advance sun along the walk at walking speed"
         ),
     )
@@ -151,7 +144,7 @@ class RouteRequest(ShadowOptions):
     alpha: float = Field(
         default=1.0,
         ge=1.0,
-        description="CoolWalks sun penalty (>=1); 1.0 is length-equivalent",
+        description="CoolWalks aversion strength (>=1); 1.0 is length-equivalent",
     )
 
 
@@ -162,7 +155,34 @@ class CoolWalksRequest(RouteRequest):
         default=2.0,
         ge=1.0,
         description=(
-            "Sun exposure penalty in edge cost shade_len + alpha * sun_len; "
-            "larger values prefer longer shaded detours (default 2.0)"
+            "Aversion strength (>=1). shade preference: shade_len + alpha * sun_len; "
+            "sun preference: sun_len + alpha * shade_len. Larger values accept longer detours."
         ),
+    )
+    preference: Literal["shade", "sun"] = Field(
+        default="shade",
+        description=(
+            "shade: penalize sun exposure (CoolWalks); "
+            "sun: penalize shade (prefer sunny detours)"
+        ),
+    )
+
+
+class RouteShadowRequest(ShadowOptions):
+    """Request body for ``POST /v1/shadow/route`` (precomputed path geometry)."""
+
+    geometry: dict[str, Any] = Field(
+        description="GeoJSON MultiLineString or LineString (WGS84 lon/lat)"
+    )
+    mode: Literal["static", "dynamic"] = Field(
+        default="static",
+        description=(
+            "static: one sun position for the whole route; "
+            "dynamic: advance sun along edges at walk_speed_kph from datetime"
+        ),
+    )
+    walk_speed_kph: float = Field(
+        default=5.0,
+        gt=0.0,
+        description="Walking speed for dynamic arrival times (km/h); ignored when mode=static",
     )
